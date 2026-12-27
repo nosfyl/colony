@@ -47,7 +47,7 @@ export function board(cv, { pick, hover, aim }) {
     if (h.hub === 'home') {
       const r = z * .6, i = d.sigil(h.o); p.save(); if (!ink.light) { p.shadowColor = c(col, .9); p.shadowBlur = z * .5; } p.beginPath(); p.arc(x, y, r, 0, TAU); p.fillStyle = c(col, 1); p.fill(); p.restore();
       if (!i && d.letter?.(h.o)) { p.fillStyle = ink.light ? '#fff' : '#04080a'; p.font = `${r * 1.1}px tech`; p.textAlign = 'center'; p.textBaseline = 'middle'; p.fillText(d.letter(h.o), x, y + r * .06); }
-      if (i) { p.save(); p.beginPath(); p.arc(x, y, r, 0, TAU); p.clip(); p.drawImage(i, x - r, y - r, r * 2, r * 2); p.restore(); }
+      if (i) { p.save(); p.beginPath(); p.arc(x, y, r, 0, TAU); p.clip(); p.drawImage(i, x - r * .9, y - r * .9, r * 1.8, r * 1.8); p.restore(); }
       const P = d.S.P[h.o]; for (let n = 0; n < C.hull; n++) { p.beginPath(); p.arc(x, y, r + z * .12, -Math.PI / 2 + n * TAU / 3 + .12, -Math.PI / 2 + (n + 1) * TAU / 3 - .12); p.lineWidth = Math.max(1.5, z * .07); p.strokeStyle = n < P.hull ? c(col, .95) : c('bad', .55); p.stroke(); }
     } else { p.lineWidth = Math.max(1.4, z * .07); p.strokeStyle = c(col, 1); p.fillStyle = c(col, .3); p.beginPath(); p.arc(x, y, z * .34, 0, TAU); p.fill(); p.stroke(); for (let n = 0; n < h.l; n++) { p.beginPath(); p.arc(x + (n - (h.l - 1) / 2) * z * .19, y, z * .065, 0, TAU); p.fillStyle = c('t', .95); p.fill(); } }
   }
