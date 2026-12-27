@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#05090b">
+<title>Colony</title>
+<link rel="icon" href="/apps/colony/icon.svg">
+<link rel="stylesheet" href="/apps/colony/style.css">
+<script src="/apps/colony/theme.js"></script>
+</head>
+<body>
+<header>
+  <b id="mark">%colony</b>
+  <span id="when"></span>
+  <span id="left" title="Until midnight, US Central"></span>
+  <span class="gap"></span>
+  <span id="have"></span>
+  <button id="sync" aria-label="Saved"></button>
+  <button id="talk" class="ib" title="Chat"></button>
+  <button id="rules" class="ib" title="How to play">?</button>
+</header>
+<div id="stage">
+  <main id="field"><canvas id="map"></canvas><div id="mapbtns"></div><div id="tip" hidden></div><div id="banner" hidden></div><section id="deck" hidden></section><section id="coach" hidden></section><section id="morn" hidden></section></main>
+  <aside id="side"><nav id="tabs"></nav><div id="pane"></div></aside>
+  <aside id="chat" hidden></aside>
+</div>
+<dialog id="help"><article>
+  <h2>How to play</h2>
+  <p>Every order costs a cycle. You get five a day and can hold ten. All orders happen together at midnight, US Central. On the first of the month everything starts again.</p>
+  <h3>Grow</h3>
+  <p>Claim land next to yours. It only earns within two hexes of your home or a moon. <em class="e">Energy</em> pays for everything, and <em class="d">data</em> brings your kelvin down from 420 to 0. At every 70K you choose one of two vanes for the rest of the month. The more land and ships you have, the more they cost to keep.</p>
+  <h3>Fight</h3>
+  <p>Ships move three hexes a night. The bigger side wins and loses fewer the more it outnumbers the other. Homes and moons have walls. Taking a home takes three winning nights, and then its owner is out until next month. New colonies can’t be attacked for three days, unless they attack first. Comets camp on empty land and raid what’s near.</p>
+  <p>The fallen ride with the comets. Each names one hex a night, and whoever is named most is struck at midnight. Homes are safe, and nobody is struck two nights running.</p>
+  <h3>Be first</h3>
+  <p>Flares and wrecks turn up and last three nights. Own a flare’s hex to get its data. Get ships to a wreck and it joins them.</p>
+  <h3>Sponsors</h3>
+  <p>Put yourself under someone and you give them a tenth of your energy and gain a tenth more data. You can’t attack each other, and you see what they see. Leave whenever you like.</p>
+  <h3>Win</h3>
+  <p>From day 18, hold any of these for three nights: 0K with your home unbroken, enough connected land, or a senate of about a third of all players (never fewer than three votes). The Ships tab shows how near anyone is. A siege breaks the cold, lost land breaks a network, and anyone under you can leave. Otherwise the highest score on the last day wins. Your rank and medals are yours to keep from month to month, and give no advantage.</p>
+  <p>When few people play, the host adds colonies of its own. They can’t win, and they leave as people join.</p>
+  <form method="dialog"><button class="pri">Close</button></form>
+</article></dialog>
+<script src="/apps/colony/sigil.js"></script>
+<script type="module" src="/apps/colony/app.js"></script>
+</body>
+</html>

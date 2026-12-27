@@ -1,0 +1,6 @@
+{
+  "public": "/colony",
+  "widgets": [
+    {"id": "colony", "title": "Colony", "url": "/apps/colony/widget", "width": 240, "height": 104}
+  ]
+}
