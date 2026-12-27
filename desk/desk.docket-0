@@ -1,8 +1,8 @@
 :~  title+'Colony'
-    info+'Build a civilization of ships with everyone else. One turn a day, and the world starts again every month.'
+    info+'Build a civilization of ships with everyone else. One turn a day, until somebody wins. Then a new world begins.'
     color+0xb.1a1e
     image+'https://raw.githubusercontent.com/nosfyl/colony/main/desk/web/icon.svg'
-    version+[0 1 2]
+    version+[0 2 0]
     website+'https://github.com/nosfyl/colony'
     license+'MIT'
     base+'colony'

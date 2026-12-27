@@ -1,5 +1,5 @@
 ::  the rules of %colony. pure: a seed, who joined when, and each day's orders always give
-::  the same month
+::  the same world
 ::
 ::    desk/web/engine.js is the same rules in javascript, for the page, for balancing and for
 ::    checking this file (tools/parity.mjs). change both together.
@@ -7,7 +7,7 @@
 /-  *colony
 |%
 ::  goes up whenever the same orders would play out differently
-++  version  1
+++  version  2
 ++  start    420
 ++  hull     3
 ++  safe     3
@@ -15,7 +15,6 @@
 ++  bank     10
 ++  reach    3
 ++  hold-for  3
-++  early    18
 ++  per-hex  34
 ++  min-r    7
 ++  apart    5
@@ -73,6 +72,7 @@
   $(t t.t, h (end 5 (mul (mix h i.t) 16.777.619)))
 ::  by name, as text
 ++  az  |=([a=ship b=ship] ?:(=(a b) | (aor (scot %p a) (scot %p b))))
+++  pair  |=([a=ship b=ship] ?:((az a b) [a b] [b a]))
 ++  dist
   |=  [a=spot b=spot]
   ^-  @ud
@@ -86,10 +86,12 @@
 ++  total  |=(f=fleet (~(rep by f) |=([[p=ship n=@ud] a=@ud] (add n a))))
 ::
 ++  begin
-  |=  [seed=@ud who=(list ship)]
+  |=  [seed=@ud len=@ud who=(list ship)]
   ^-  world
   =|  w=world
-  =.  seed.w  seed
+  =:  seed.w  seed
+      len.w   len
+    ==
   =.  r.w  min-r
   =/  d  0
   =.  w
@@ -128,6 +130,12 @@
     ?~  t  p
     ?:((is-live u.t) u.t p)
   ++  friends  |=([a=ship b=ship] |(=(a b) =((lord a) (lord b))))
+  ::  a pact: neither attacks the other's land
+  ++  pact     |=([a=ship b=ship] &(!=(a b) (gth (~(gut by pacts.w) (pair a b) 0) day.w)))
+  ++  loose    |=(p=ship (gth (~(gut by pacts.w) [p p] 0) day.w))  ::  broke one
+  ++  pacts-of
+    |=  p=ship
+    (lent (skim ~(tap by pacts.w) |=([[a=ship b=ship] n=@ud] &(!=(a b) |(=(a p) =(b p)) (gth n day.w)))))
   ++  under    |=(p=ship (skim live |=(x=ship &(!=(x p) =(`p to:(pl x))))))
   ++  due
     |=  p=ship
@@ -288,7 +296,46 @@
       ?~  d  ~
       ?.  |(=(v.o a.u.d) =(v.o b.u.d))  ~
       `[~ (put p x(vanes (snoc vanes.x v.o)))]
+    ?:  ?=(%pact -.o)
+      =*  t  to.o
+      ?:  |((rival p) (rival t) !(is-live t))  ~
+      ?:  |((friends p t) (loose p) (loose t))  ~
+      =/  end  (~(gut by pacts.w) (pair p t) 0)
+      ?:  (gth end (add 3 day.w))  ~
+      ?:  &((lte end day.w) |((gth (pacts-of p) 2) (gth (pacts-of t) 2)))  ~
+      ?.  (~(has by offers.w) [t p])  `[~ w(offers (~(put by offers.w) [p t] (add 4 day.w)))]
+      =.  offers.w  (~(del by (~(del by offers.w) [t p])) [p t])
+      =.  pacts.w  (~(put by pacts.w) (pair p t) (add 8 day.w))
+      `[~ (tell %pact p t 0)]
+    ?:  ?=(%break -.o)
+      ?:  |(=(p to.o) (lth (~(gut by pacts.w) (pair p to.o) 0) (add 2 day.w)))  ~
+      ::  it holds for one more night
+      =.  pacts.w  (~(put by pacts.w) (pair p to.o) +(day.w))
+      =.  pacts.w  (~(put by pacts.w) [p p] (add 8 day.w))
+      `[~ (tell %broke p to.o 0)]
     ?:  =(0 cyc.x)  ~
+    ?:  ?=(%gift -.o)
+      =*  t  to.o
+      ?:  |(=(p t) (rival p) (rival t) !(is-live t) (lth day.w (add 3 born.x)))  ~
+      ::  one a night, given or got
+      ?:  |((~(has by gave.w) p) (lien ~(val by gave.w) |=(s=ship =(s t))))  ~
+      =/  f  (at home.x)
+      =/  n  (min n.o (div ?:(=(%e w.o) e.x (~(gut by f) p 0)) 4))
+      =/  got  (sub n (div (add n 4) 5))  ::  a fifth is lost on the way
+      ?:  =(0 got)  ~
+      =.  gave.w  (~(put by gave.w) p t)
+      =.  x  x(cyc (dec cyc.x), last day.w)
+      ?:  =(%e w.o)
+        =.  w  (put p x(e (sub e.x n)))
+        =/  y  (pl t)
+        =.  w  (put t y(e (add e.y got)))
+        `[~ (tell %gift t p got)]
+      =.  w  (put p x)
+      =.  fl.w  (~(put by fl.w) home.x (~(put by f) p (sub (~(got by f) p) n)))
+      =/  there  home:(pl t)
+      =/  g  (at there)
+      =.  fl.w  (~(put by fl.w) there (~(put by g) t (add got (~(gut by g) t 0))))
+      `[~ (tell %crew t p got)]
     =/  k=spot  ?-(-.o ?(%claim %moon %grow %haunt) k.o, %muster k.o, %send k.o)
     =/  h  (~(get by hex.w) k)
     ?~  h  ~
@@ -340,7 +387,7 @@
       ?:  |(=(%dark t.u.t) =(0 n) =(k.o to.o))  ~
       ?:  (gth (dist k.o to.o) ?:((has p %ames) +(reach) reach))  ~
       =/  foe  &(?=(^ o.u.t) !(friends u.o.u.t p))
-      ?:  &(foe ?=(^ o.u.t) (gth shield:(pl u.o.u.t) day.w))  ~
+      ?:  &(foe ?=(^ o.u.t) |((gth shield:(pl u.o.u.t) day.w) (pact p u.o.u.t)))  ~
       =?  shield.x  foe  0
       =.  w  (put p x)
       =.  f  ?:(=(n have) (~(del by f) p) (~(put by f) p (sub have n)))
@@ -352,6 +399,7 @@
     =/  x  (pl p)
     =.  w  (put p x(dead day.w, to ~))
     =.  w  (tell %fell p foe 0)
+    =.  w  (unbind p)
     =.  ps.w  (~(run by ps.w) |=(y=player ?.(=(to.y `p) y y(to ~))))
     =.  hex.w
       %-  malt
@@ -367,12 +415,20 @@
     =/  y  (pl foe)
     (put foe y(e (add e.y (div e.x 2))))
   ::
+  ::  +unbind: nobody has a pact with them any more
+  ++  unbind
+    |=  p=ship
+    ^-  world
+    =/  not  |=([[a=ship b=ship] n=@ud] |(=(a p) =(b p)))
+    w(pacts (malt (skip ~(tap by pacts.w) not)), offers (malt (skip ~(tap by offers.w) not)))
   ++  battle
     |=  k=spot
     ^-  world
     =/  h  (~(got by hex.w) k)
     =/  f  (at k)
     =/  who  (sort ~(tap in ~(key by f)) az)
+    =/  all  ?~(o.h who [u.o.h who])
+    ?:  (levy all |=(a=ship (levy all |=(b=ship |((friends a b) (pact a b))))))  w
     =/  l=(unit ship)  ?~(o.h ~ `(lord u.o.h))
     =|  sides=(map ship (list ship))
     =.  sides
@@ -740,6 +796,15 @@
     ?^  e  $(n +(n), st u.e)
     (flop out.st)
   ::
+  ::  +auto: what someone who isn't here wants done. `defend`: walls and ships, and nothing else
+  ++  auto
+    |=  [p=ship how=?(%grow %defend)]
+    ^-  (list ^order)
+    ?:  =(%grow how)  (think p &)
+    =/  me  (pl p)
+    =/  v  (due p)
+    %+  weld  `(list ^order)`?~(v ~ ~[[%vane a.u.v]])
+    `(list ^order)`~[[%grow home.me] [%muster home.me 99] [%muster home.me 99] [%muster home.me 99]]
   ++  land  (lent (skip ~(val by hex.w) |=(h=hex =(%dark t.h))))
   ++  network
     |=  p=ship
@@ -766,9 +831,11 @@
     %+  roll  (mine p)
     |=  [[k=spot h=hex] a=@ud]
     :(add a ?:(=(%galaxy t.h) 6 1) (mul 3 l.h))
-  ::  +tick: midnight
+  ::  +from: the first day that counts towards a win
+  ++  from  (div (mul 3 len.w) 5)
+  ::  +tick: the day ends
   ++  tick
-    |=  [orders=(map ship (list ^order)) last=?]
+    |=  orders=(map ship (list ^order))
     ^-  world
     =.  orders
       %-  ~(gas by orders)
@@ -812,13 +879,15 @@
       ?~  ps  w
       $(ps t.ps, w (settle i.ps))
     =.  w  tidy
+    =/  over  |=([* n=@ud] (lte n +(day.w)))
+    =.  w  w(gave ~, pacts (malt (skip ~(tap by pacts.w) over)), offers (malt (skip ~(tap by offers.w) over)))
     ::  a win has to be held, in the open, for three days
     =/  all  land
     =/  n  (lent l)
     =/  folk  people
     =/  nf  (lent folk)
     =/  now=(list [who=ship how=@tas])
-      ?:  (lth day.w early)  ~
+      ?:  (lth day.w from)  ~
       =/  ps  folk
       =|  out=(list [who=ship how=@tas])
       |-  ^+  out
@@ -840,7 +909,7 @@
     ?^  won  w(won `[who.i.won how.i.won day.w])
     ?~  folk  w
     ?:  &(=(1 n) (gth ~(wyt by ps.w) 1))  w(won `[i.folk %last day.w])
-    ?.  last  w
+    ?:  (lth day.w len.w)  w
     =/  top
       %+  sort  `(list ship)`folk
       |=([a=ship b=ship] =/([x=@ud y=@ud] [(score a) (score b)] ?:(=(x y) (az a b) (gth x y))))
@@ -870,6 +939,7 @@
       fl      (malt (skim ~(tap by fl.w) |=([k=spot *] (~(has in see) k))))
       moves   (skim moves.w |=([p=ship k=spot to=spot n=@ud] |((~(has in see) k) (~(has in see) to))))
       comets  (malt (skim ~(tap by comets.w) |=([k=spot *] (~(has in see) k))))
+      offers  (malt (skim ~(tap by offers.w) |=([[a=ship b=ship] n=@ud] |(=(p `a) =(p `b)))))
       news    (scag 300 (skip news.w |=(n=news &(=(%comet what.n) !=(p `who.n)))))
       ps      (malt (turn ~(tap by ps.w) |=([x=ship y=player] ?:(=(p `x) [x y] [x y(e 0, prog 0, cyc 0, last 0)]))))
     ==
@@ -903,12 +973,14 @@
       (~(run by fl.w) |=(f=fleet =/(n (~(get by f) p) ?~(n f (~(put by f) p (sub u.n (div (add 3 u.n) 4)))))))
     =.  e.x  (sub0 have up)
     =.  prog.x  (add prog.x d.y)
+    ::  the way to 0K is paced for thirty days, and a longer or shorter game stretches it
     =.  x
+      =|  sum=@ud
       |-  ^-  player
-      ?:  =(0 k.x)  x
-      =/  c  (tech-cost k.x)
-      ?:  (lth prog.x c)  x
-      $(prog.x (sub prog.x c), k.x (dec k.x))
+      =/  c  ?:(=(0 k.x) 0 (add sum (tech-cost k.x)))
+      ?:  |(=(0 k.x) (lth (mul 30 prog.x) (mul c len.w)))
+        x(prog (sub prog.x (div (add 29 (mul sum len.w)) 30)))
+      $(sum c, k.x (dec k.x))
     =.  cyc.x  (min bank :(add cyc.x cycles ?:((has p %behn) 1 0)))
     =?  x  &((lth hull.x hull) (gte (sub day.w hit.x) ?:((has p %lick) 1 3)))
       x(hull +(hull.x), hit day.w)

@@ -17,9 +17,9 @@
   const tick = () => { $('l').textContent = end ? left(Math.max(0, (end - Date.now()) / 1000)) : '–'; };
   async function run() {
     if (document.hidden) return; let j; try { const r = await fetch('/apps/colony/api/state'); if (!r.ok) throw 0; j = await r.json(); } catch { return say('No answer'); }
-    const S = j.world, me = j.ship, P = S?.P[me]; if (!S) return say('Waiting for ' + j.host); end = Date.now() + j.left * 1000; tick(); $('d').textContent = `Day ${S.day}`;
+    const S = j.world, me = j.ship, P = S?.P[me]; if (!S) return say('Waiting for ' + j.host); end = Date.now() + j.left * 1000; tick(); $('d').textContent = `Day ${S.day}/${S.len}`;
     $('s').replaceChildren(...(P && !P.dead ? [[P.k + 'K', 'kelvin'], [G.mine(S, me).length, 'land'], ['#' + (ranks(S).findIndex((x) => x.p === me) + 1), '']] : []).map(([a, b]) => { const e = document.createElement('span'), n = document.createElement('b'); n.textContent = a; e.append(n, b ? ' ' + b : ''); return e; }));
-    if (S.won) return say(short(S.won[0]) + ' won the month'); if (!P) return say(j.can ? 'Found a colony' : 'Watching', j.can ? 'todo' : ''); if (P.dead) return j.mine.length ? say('The comets have your vote') : say('Send the comets', 'todo');
+    if (S.won) return say(short(S.won[0]) + ' won'); if (!P) return say(j.can ? 'Found a colony' : 'Watching', j.can ? 'todo' : ''); if (P.dead) return j.mine.length ? say('The comets have your vote') : say('Send the comets', 'todo');
     const siege = S.news.findLast?.((n) => n[1] === 'siege' && n[2] === me && n[0] === S.day); let near = 0; const ready = j.games.find((g) => g.host === j.host)?.ready || []; for (const k in S.fl) if (G.dist(k, P.home) <= 4) for (const f in S.fl[k]) if (!G.friends(S, f, me)) near += S.fl[k][f];
     if (siege) say(`Under siege by ${short(siege[3])}`, 'bad'); else if (near > (S.fl[P.home]?.[me] || 0)) say(`${near} ships near your home`, 'bad'); else if (!j.mine.length) say('No orders yet', 'todo'); else if (ready.length && !ready.includes(me) && ready.length === G.people(S).length - 1) say('Waiting for you', 'todo'); else say(`${j.mine.length} order${j.mine.length > 1 ? 's' : ''} given`);
   }

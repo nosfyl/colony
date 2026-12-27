@@ -1,7 +1,7 @@
 // %colony's rules. whole numbers only, and nothing random but `roll`, so lib/colony.hoon can match it exactly.
-// a month is a seed, who joined when, and each day's orders. everyone's orders happen together, at midnight.
+// a world is a seed, how many days it can last, who joined when, and each day's orders. everyone's orders happen together, at midnight.
 export const C = {
-  start: 420, hull: 3, shield: 3, cycles: 5, bank: 10, reach: 3, hold: 3, early: 18, base: 2, wide: 140, court: 34,
+  start: 420, hull: 3, shield: 3, cycles: 5, bank: 10, reach: 3, hold: 3, base: 2, wide: 140, court: 34,
   perHex: 34, minR: 7, apart: 5, idle: 5,
   land: { plain: [1, 0], vein: [3, 0], array: [0, 3], ridge: [1, 1], galaxy: [4, 4], dark: [0, 0] }, // [energy, data] a day
   claim: (n) => 5 + (n >> 1), moon: (m) => 40 + 25 * m, grow: (hub, l) => (hub === 'home' ? 45 : 35) * l, ship: 3, most: { home: 5, moon: 3 },
@@ -24,8 +24,8 @@ const roll = (S, a, b, n) => mix(mix(S.seed, a), b) % n;
 function ring(S, d) { // the land d from the middle
   for (let q = -d; q <= d; q++) for (let r = -d; r <= d; r++) { if (Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) !== d) continue;
     const x = roll(S, q + 500, r + 500, 100); S.hex[key(q, r)] = { t: x < 48 ? 'plain' : x < 63 ? 'vein' : x < 78 ? 'array' : x < 88 ? 'ridge' : x < 90 ? 'galaxy' : 'dark', o: null, hub: null, l: 0 }; } }
-export function begin(seed, players) {
-  const S = { seed, day: 0, R: 0, hex: {}, fl: {}, P: {}, comets: {}, sites: {}, moves: [], hold: {}, won: null, news: [] };
+export function begin(seed, players, len = 30) {
+  const S = { seed, day: 0, len, R: 0, hex: {}, fl: {}, P: {}, comets: {}, sites: {}, moves: [], hold: {}, won: null, news: [], pacts: {}, offers: {}, gave: {} };
   S.R = C.minR;
   for (let d = 0; d <= S.R; d++) ring(S, d);
   for (const p of players) join(S, p); return S;
@@ -64,6 +64,10 @@ export function join(S, p) {
 export const lord = (S, p) => { const t = S.P[p]?.to; return t && S.P[t] && !S.P[t].dead ? t : p; };
 export const friends = (S, a, b) => a === b || lord(S, a) === lord(S, b);
 export const under = (S, p) => alive(S).filter((x) => x !== p && S.P[x].to === p);
+// a pact: neither attacks the other's land. 'a b' in order, until that day. 'a a' is somebody who broke one, whom nobody trusts
+const pair = (a, b) => (a < b ? `${a} ${b}` : `${b} ${a}`);
+export const pact = (S, a, b) => a !== b && (S.pacts[pair(a, b)] || 0) > S.day, loose = (S, p) => (S.pacts[`${p} ${p}`] || 0) > S.day;
+export const pacts = (S, p) => Object.keys(S.pacts).map((x) => x.split(' ')).filter(([a, b]) => a !== b && (a === p || b === p) && pact(S, a, b)).map(([a, b]) => (a === p ? b : a));
 export function yields(S, p) {
   const H = hubs(S, p); let e = 0, d = 0;
   for (const k of mine(S, p)) { const h = S.hex[k]; if (h.hub === 'home') { e += 10 + 6 * h.l; d += 4 + 4 * h.l; continue; } if (h.hub) { e += 2 + 3 * h.l; d += 1 + 2 * h.l; } if (H.some((x) => dist(x, k) <= 2)) { e += C.land[h.t][0]; d += C.land[h.t][1]; } }
@@ -75,21 +79,28 @@ export function order(S, p, o, moves) {
   const P = S.P[p]; if (!P) return false; if (P.dead) return o.a === 'haunt' && prey(S, o.k, S.day); const h = S.hex[o.k];
   if (o.a === 'back') { if (o.to && (!S.P[o.to] || rival(o.to) || S.P[o.to].dead || o.to === p || S.P[o.to].to || under(S, p).length)) return false; P.to = o.to || null; return true; } // costs nothing
   if (o.a === 'vane') { if (!due(S, p)?.includes(o.v)) return false; P.vanes.push(o.v); return true; }
+  if (o.a === 'pact') { const t = S.P[o.to], x = pair(p, o.to), left = (S.pacts[x] || 0) - S.day; if (!t || t.dead || rival(p) || rival(o.to) || friends(S, p, o.to) || loose(S, p) || loose(S, o.to) || left > 3 || left < 1 && (pacts(S, p).length > 2 || pacts(S, o.to).length > 2)) return false;
+    if (S.offers[`${o.to} ${p}`]) { delete S.offers[`${o.to} ${p}`]; delete S.offers[`${p} ${o.to}`]; S.pacts[x] = S.day + 8; S.news.push([S.day, 'pact', p, o.to]); } else S.offers[`${p} ${o.to}`] = S.day + 4; return true; }
+  if (o.a === 'break') { const x = pair(p, o.to); if (p === o.to || (S.pacts[x] || 0) < S.day + 2) return false; S.pacts[x] = S.day + 1; S.pacts[`${p} ${p}`] = S.day + 8; S.news.push([S.day, 'broke', p, o.to]); return true; } // it holds for one more night
+  if (o.a === 'gift') { const t = S.P[o.to], f = S.fl[P.home] || {}; if (P.cyc < 1 || !t || t.dead || p === o.to || rival(p) || rival(o.to) || S.day < P.born + 3 || S.gave[p] || Object.values(S.gave).includes(o.to)) return false; // one a night, given or got
+    const n = Math.min(o.n | 0, (o.w === 'e' ? P.e : f[p] || 0) >> 2), got = n - Math.floor((n + 4) / 5); if (got < 1) return false; // a fifth is lost on the way
+    if (o.w === 'e') { P.e -= n; t.e += got; } else { f[p] -= n; (S.fl[t.home] ||= {})[o.to] = (S.fl[t.home][o.to] || 0) + got; } S.gave[p] = o.to; S.news.push([S.day, o.w === 'e' ? 'gift' : 'crew', o.to, p, got]); P.cyc--; P.last = S.day; return true; }
   if (P.cyc < 1 || !h) return false;
   if (o.a === 'claim') { const n = mine(S, p).length, c = has(S, p, 'iris') ? C.claim(n) >> 1 : C.claim(n); if (h.o || h.t === 'dark' || S.comets[o.k] || P.e < c || !near(o.k).some((x) => S.hex[x]?.o === p) || Object.keys(S.fl[o.k] || {}).some((x) => !friends(S, x, p))) return false; P.e -= c; h.o = p; }
   else if (o.a === 'moon') { const H = hubs(S, p), c = C.moon(H.length - 1); if (h.o !== p || h.hub || P.e < c || H.some((x) => dist(x, o.k) < 3)) return false; P.e -= c; h.hub = 'moon'; h.l = 1; }
   else if (o.a === 'grow') { if (h.o !== p || !h.hub || h.l >= C.most[h.hub] || P.e < C.grow(h.hub, h.l)) return false; P.e -= C.grow(h.hub, h.l); h.l++; }
   else if (o.a === 'muster') { const c = has(S, p, 'dill') ? 2 : C.ship, n = Math.min(o.n | 0, C.muster(h.l), Math.floor(P.e / c)); if (h.o !== p || !h.hub || n < 1) return false; P.e -= n * c; (S.fl[o.k] ||= {})[p] = (S.fl[o.k][p] || 0) + n; }
   else if (o.a === 'send') { const t = S.hex[o.to], have = S.fl[o.k]?.[p] || 0, n = Math.min(o.n | 0, have); if (!t || t.t === 'dark' || n < 1 || o.to === o.k || dist(o.k, o.to) > C.reach + (has(S, p, 'ames') ? 1 : 0)) return false;
-    if (t.o && !friends(S, t.o, p)) { if (S.P[t.o].shield > S.day) return false; P.shield = 0; } S.fl[o.k][p] -= n; if (!S.fl[o.k][p]) delete S.fl[o.k][p]; moves.push([p, o.k, o.to, n]); }
+    if (t.o && !friends(S, t.o, p)) { if (S.P[t.o].shield > S.day || pact(S, p, t.o)) return false; P.shield = 0; } S.fl[o.k][p] -= n; if (!S.fl[o.k][p]) delete S.fl[o.k][p]; moves.push([p, o.k, o.to, n]); }
   else return false;
   P.cyc--; P.last = S.day; return true;
 }
-function kill(S, p, by) { const P = S.P[p]; P.dead = S.day; P.to = null; S.news.push([S.day, 'fell', p, by]); for (const x of alive(S)) if (S.P[x].to === p) S.P[x].to = null;
+function kill(S, p, by) { const P = S.P[p]; P.dead = S.day; P.to = null; S.news.push([S.day, 'fell', p, by]); for (const x of alive(S)) if (S.P[x].to === p) S.P[x].to = null; for (const m of [S.pacts, S.offers]) for (const x in m) if (x.split(' ').includes(p)) delete m[x];
   for (const k of mine(S, p)) { const h = S.hex[k]; if (k === P.home) { h.o = by; h.hub = 'moon'; h.l = Math.min(3, h.l); } else if (h.hub || dist(k, P.home) > 1) { h.o = null; h.hub = null; h.l = 0; } else h.o = by; } for (const f of Object.values(S.fl)) delete f[p]; if (by) { S.P[by].e += P.e >> 1; } }
 
 function battle(S, k) {
   const h = S.hex[k], f = S.fl[k], own = h.o, sides = {}; for (const p of Object.keys(f).sort()) (sides[lord(S, p)] ||= []).push(p);
+  const all = [...new Set([...Object.keys(f), ...(own ? [own] : [])])]; if (all.every((a, i) => all.slice(i + 1).every((b) => friends(S, a, b) || pact(S, a, b)))) return;
   const L = own && lord(S, own); if (own) sides[L] ||= []; if (Object.keys(sides).length < 2) return;
   const power = Object.keys(sides).sort().map((s) => { let v = 0; for (const p of sides[s]) v += f[p] * (has(S, p, 'khan') ? 12 : 10); let wall = 0; if (s === L) { wall = 10 * C.wall(h.hub, h.l); if (has(S, own, 'eyre')) wall += wall >> 1; v += (h.t === 'ridge' ? v >> 2 : 0) + wall; } return { s, v, wall }; }).sort((a, b) => b.v - a.v || (a.s === L ? -1 : b.s === L ? 1 : a.s < b.s ? -1 : 1));
   let left = power[0].v; for (const x of power.slice(1)) left = isqrt(Math.max(0, left * left - x.v * x.v));
@@ -139,7 +150,9 @@ export const share = (n) => C.base + Math.floor(C.wide / n); // percent of the l
 export const seats = (n) => Math.max(3, Math.floor((n * C.court + 99) / 100)); // votes that win
 
 // midnight. orders: { ship: [order] }
-export function tick(S, orders, last = false) {
+// the first day that counts towards a win
+export const from = (S) => Math.floor(S.len * 3 / 5);
+export function tick(S, orders) {
   orders = { ...orders }; for (const p of alive(S).filter(rival)) orders[p] = think(S, p);
   S.day++; const moves = [], who = alive(S).sort((a, b) => roll(S, S.day, hash(a), 1e6) - roll(S, S.day, hash(b), 1e6) || (a < b ? -1 : 1));
   // one order each in turn, so nobody's whole list comes first
@@ -151,18 +164,20 @@ export function tick(S, orders, last = false) {
   for (const p of live) {
     const P = S.P[p]; let [e, d] = yields(S, p); const up = C.upkeep(mine(S, p).length, ships(S, p)); if (P.to) { const t = Math.floor(e / 10); e -= t; S.P[P.to].e += t; d += Math.floor(d / 10); } // a tenth of the energy goes up; what they know comes down
     P.e += e - up; if (P.e < 0) { P.e = 0; for (const f of Object.values(S.fl)) if (f[p]) f[p] -= Math.ceil(f[p] / 4); } // can't pay: ships leave
-    P.prog += d; while (P.k > 0 && P.prog >= C.cost(P.k)) { P.prog -= C.cost(P.k); P.k--; } P.cyc = Math.min(C.bank, P.cyc + C.cycles + (has(S, p, 'behn') ? 1 : 0));
+    P.prog += d; let sum = 0; for (let c; P.k > 0 && P.prog * 30 >= (c = sum + C.cost(P.k)) * S.len; P.k--) sum = c; P.prog -= Math.ceil(sum * S.len / 30); // paced for thirty days, and stretched to the length of the game
+    P.cyc = Math.min(C.bank, P.cyc + C.cycles + (has(S, p, 'behn') ? 1 : 0));
     if (P.hull < C.hull && S.day - P.hit >= (has(S, p, 'lick') ? 1 : 3)) { P.hull++; P.hit = S.day; }
   }
   for (const k of Object.keys(S.fl)) for (const p of Object.keys(S.fl[k])) if (S.fl[k][p] < 1) delete S.fl[k][p];
   for (const k of Object.keys(S.fl)) if (!Object.keys(S.fl[k]).length) delete S.fl[k];
+  S.gave = {}; for (const m of [S.pacts, S.offers]) for (const x in m) if (m[x] <= S.day + 1) delete m[x];
   // a win has to be held, in the open, for three days
   const now = {}, all = land(S), n = Object.keys(S.P).length;
   const folk = live.filter((p) => !rival(p));
-  for (const p of folk) { if (S.day < C.early) break; if (S.P[p].k === 0 && S.P[p].hull === C.hull) now[p + ' freeze'] = 1; if (network(S, p) * 100 >= all * share(live.length)) now[p + ' network'] = 1; if (folk.length > 3 && senate(S, p) >= seats(folk.length)) now[p + ' senate'] = 1; }
+  for (const p of folk) { if (S.day < from(S)) break; if (S.P[p].k === 0 && S.P[p].hull === C.hull) now[p + ' freeze'] = 1; if (network(S, p) * 100 >= all * share(live.length)) now[p + ' network'] = 1; if (folk.length > 3 && senate(S, p) >= seats(folk.length)) now[p + ' senate'] = 1; }
   for (const x in S.hold) if (!now[x]) delete S.hold[x]; for (const x in now) { S.hold[x] = (S.hold[x] || 0) + 1; }
   const won = Object.keys(S.hold).filter((x) => S.hold[x] >= C.hold).sort((a, b) => score(S, b.split(' ')[0]) - score(S, a.split(' ')[0]) || (a < b ? -1 : 1))[0];
-  if (won) S.won = [...won.split(' '), S.day]; else if (live.length === 1 && folk.length && n > 1) S.won = [live[0], 'last', S.day]; else if (last && folk.length) S.won = [[...folk].sort((a, b) => score(S, b) - score(S, a) || (a < b ? -1 : 1))[0], 'score', S.day];
+  if (won) S.won = [...won.split(' '), S.day]; else if (live.length === 1 && folk.length && n > 1) S.won = [live[0], 'last', S.day]; else if (S.day >= S.len && folk.length) S.won = [[...folk].sort((a, b) => score(S, b) - score(S, a) || (a < b ? -1 : 1))[0], 'score', S.day];
   return S;
 }
 export const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h; };
