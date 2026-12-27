@@ -5,7 +5,10 @@ export function h(tag, at, ...kids) { const e = document.createElement(tag); for
 export const fill = (box, ...kids) => box.replaceChildren(...kids.flat(9).filter((x) => x != null && x !== false && x !== ''));
 // a number that runs to its new value, and says which way it went
 const seen = {}; export function run(id, to, words = String) { const e = h('b', null, words(to)), was = seen[id]; seen[id] = to; if (was == null || was === to || matchMedia('(prefers-reduced-motion: reduce)').matches) return e; e.className = to > was ? 'up1' : 'down1'; const t = performance.now(), go = (now) => { const u = Math.min(1, Math.max(0, now - t) / 520); e.textContent = words(Math.round(was + (to - was) * (1 - (1 - u) ** 3))); if (u < 1 && e.isConnected) requestAnimationFrame(go); else e.textContent = words(to); }; e.textContent = words(was); requestAnimationFrame(go); return e; }
-export const mem = { get: (k) => { try { return localStorage.getItem('colony-' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('colony-' + k, v); } catch { } } };
+// what this browser remembers. some of it belongs to one game: ~nosfyl's keeps the plain names
+let game = ''; export const within = (g) => { game = g; }, OWN = ['seen', 'coached', 'rec', 'chat-seen'];
+const named = (k) => 'colony-' + k + (game && OWN.includes(k) ? '@' + game : '');
+export const mem = { get: (k) => { try { return localStorage.getItem(named(k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(named(k), v); } catch { } } };
 export const RNAMES = ['Vesper', 'Cinder', 'Quill', 'Halcyon', 'Moth', 'Ansible'], letter = (p) => RNAMES[RIVALS.indexOf(p)]?.[0];
 export const short = (p) => RNAMES[RIVALS.indexOf(p)] || (p.length > 15 ? p.slice(0, 7) + '_' + p.slice(-6) : p), MONTHS = 'January February March April May June July August September October November December'.split(' ');
 export const daysIn = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();

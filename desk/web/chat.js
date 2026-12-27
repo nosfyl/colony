@@ -1,9 +1,9 @@
 /* the game's chat: an ordinary Tlon channel, read and written through this ship's own
    Tlon agents. nothing passes through %colony, and nobody posts but the person typing */
-export function chat({ h, $, mem, me }) {
+export function chat({ h, $, mem, me, room }) {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   // for development, another channel:  localStorage['colony-chat'] = '~nec/some-group chat/~nec/some-chat'
-  const [GROUP, NEST] = (mem.get('chat') || '~nosfyl/v1qudv4m chat/~nosfyl/vyygpqdyt').split(' ');
+  const [GROUP, NEST] = (room || mem.get('chat') || '~nosfyl/v1qudv4m chat/~nosfyl/vyygpqdyt').split(' ');
   const PAGE = 40, box = $('#chat'), btn = $('#talk');
   let state = 'wait', posts = new Map(), older = null, sending = [], open = false, trouble = '', tick = 0;
   const list = h('div', { class: 'msgs' }), note = h('div', { class: 'k cnote' });
@@ -95,7 +95,7 @@ export function chat({ h, $, mem, me }) {
     if (!open) return;
     const end = list.scrollHeight - list.scrollTop - list.clientHeight < 60, was = list.scrollHeight - list.scrollTop;
     if (state !== 'in') { box.classList.add('out'); list.replaceChildren(h('div', { class: 'cjoin' }, state === 'wait' ? h('p', { class: 'k' }, 'Loading') : [
-      h('p', null, 'The chat is a channel in ~nosfyl ops, a public Tlon group.'), h('button', { class: 'btn pri', disabled: state === 'joining', onclick: join }, state === 'joining' ? 'Joining…' : 'Join'), trouble ? h('p', { class: 'k' }, trouble) : null])); return; }
+      h('p', null, room ? `The chat is a channel in a Tlon group of ${GROUP.split('/')[0]}.` : 'The chat is a channel in ~nosfyl ops, a public Tlon group.'), h('button', { class: 'btn pri', disabled: state === 'joining', onclick: join }, state === 'joining' ? 'Joining…' : 'Join'), trouble ? h('p', { class: 'k' }, trouble) : null])); return; }
     box.classList.remove('out');
     let prev = null; const rows = [];
     for (const p of [...all(), ...sending]) {
@@ -113,7 +113,7 @@ export function chat({ h, $, mem, me }) {
       try { if (await get()) { state = 'in'; tick = 0; seen(); show(); return; } } catch { }
       await wait(750);
     }
-    state = 'out'; trouble = asked ? 'No answer from ~nosfyl yet. Try again in a bit' : 'Tlon isn’t answering. Is it installed?'; show();
+    state = 'out'; trouble = asked ? `No answer from ${GROUP.split('/')[0]} yet. Try again in a bit` : 'Tlon isn’t answering. Is it installed?'; show();
   }
   async function say(s) {
     const m = { who: me(), sent: Date.now(), content: write(s), replies: 0 }; sending.push(m); tick = 0; show();

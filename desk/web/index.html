@@ -12,12 +12,14 @@
 <body>
 <header>
   <b id="mark">%colony</b>
+  <button id="game" title="Games"></button>
   <span id="when"></span>
   <span id="left" title="Until midnight, US Central"></span>
   <span class="gap"></span>
   <span id="have"></span>
+  <span id="done"></span>
   <button id="sync" aria-label="Saved"></button>
-  <button id="talk" class="ib" title="Chat"></button>
+  <button id="talk" class="ib" title="Chat" hidden></button>
   <button id="rules" class="ib" title="How to play">?</button>
 </header>
 <div id="stage">
@@ -25,9 +27,11 @@
   <aside id="side"><nav id="tabs"></nav><div id="pane"></div></aside>
   <aside id="chat" hidden></aside>
 </div>
+<dialog id="games"></dialog>
 <dialog id="help"><article>
   <h2>How to play</h2>
-  <p>Every order costs a cycle. You get five a day and can hold ten. All orders happen together at midnight, US Central. On the first of the month everything starts again.</p>
+  <p>Every order costs a cycle. You get five a day and can hold ten. All orders happen together at midnight, US Central, or as soon as every living player presses Done. On the first of the month everything starts again.</p>
+  <p>~nosfyl’s world is the one everybody plays. Any planet, star or galaxy can host another for friends, and in those a turn can be as short as ten minutes. A quick game waits until someone gives orders.</p>
   <h3>Grow</h3>
   <p>Claim land next to yours. It only earns within two hexes of your home or a moon. <em class="e">Energy</em> pays for everything, and <em class="d">data</em> brings your kelvin down from 420 to 0. At every 70K you choose one of two vanes for the rest of the month. The more land and ships you have, the more they cost to keep.</p>
   <h3>Fight</h3>

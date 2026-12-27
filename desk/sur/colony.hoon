@@ -48,8 +48,14 @@
       records=(map ship record)
   ==
 +$  tell  $%([%view =view])
+::  what a host says of their game. `chat`: a tlon group and one of its channels, or nothing
+::  `ready`: who is done with their orders for that day
++$  about  [name=@t every=@dr open=? chat=@t day=@ud ready=(set ship)]
+::  from a host to somebody who isn't playing yet
++$  letter  $%([%invite name=@t])
 +$  ask
   $%  [%join ~]
       [%orders y=@ud m=@ud day=@ud l=(list order)]
+      [%ready y=@ud m=@ud day=@ud on=?]
   ==
 --

@@ -1,6 +1,6 @@
 # %colony
 
-A civilization of ships, for [Urbit](https://urbit.org). Everyone plays on one map. You get a few orders a day, everyone's orders happen together at midnight, and on the first of the month the world starts again.
+A civilization of ships, for [Urbit](https://urbit.org). Everyone plays on one map. You get a few orders a day, everyone's orders happen together at midnight (or sooner, if everyone's done), and on the first of the month the world starts again.
 
 ![the map](docs/map.png)
 
@@ -8,7 +8,8 @@ Install it from `~nosfyl/colony`, or watch at [nosfyl.com/colony](https://www.no
 
 ## Playing
 
-- **Orders** cost a cycle each. You get five a day and can hold ten. They can be changed until midnight, US Central.
+- **Orders** cost a cycle each. You get five a day and can hold ten. They can be changed until the day ends.
+- **A day** ends at midnight, US Central, or as soon as every living player has pressed Done. After an early end, the next deadline is the first midnight that gives everyone a whole day. Changing an order takes your Done back.
 - **Land** next to yours can be claimed. It earns energy and data if it's within two hexes of your home or a moon.
 - **Kelvin** goes from 420 down to 0 as you gather data. At every 70K you choose one of two vanes.
 - **War** is decided by numbers and walls. Taking a home takes three winning nights, and its owner is then out until next month.
@@ -25,9 +26,15 @@ When few people play, the host adds up to four colonies of its own. They can't w
 
 Planets, stars and galaxies can play. Moons and comets are free to make, so they can only watch.
 
+## Your own game
+
+`~nosfyl`'s world is the main one, and every install has it. Any planet, star or galaxy can host one more: open the menu beside `%colony` in the top bar, pick a name, how long a turn lasts (a day, 6 hours, an hour or 10 minutes) and whether anyone can join or only the ships you invite. You can play in twelve at once, with separate orders and records in each.
+
+A turn shorter than a day waits until somebody gives orders, so a quick game never runs on without you. Its month is counted in turns: 31 turns of January, then February. A game that's invite-only has no public map. The host's ship holds the whole world, so play with hosts you trust.
+
 ## How it works
 
-`~nosfyl` hosts the world. Your ship sends it your orders and gets back only what you may see: the borders, and the ships and comets near your land or your sponsor's. The page plays your orders on a copy of the rules to show what they will cost.
+The host's ship keeps the world. Yours sends it your orders and gets back only what you may see: the borders, and the ships and comets near your land or your sponsor's. The page plays your orders on a copy of the rules to show what they will cost.
 
 | | |
 |---|---|
@@ -41,4 +48,4 @@ The chat is a channel in `~nosfyl ops`, a public Tlon group, read and written th
 
 ## Development
 
-`./dev.sh <pier> <tmux session>` copies the desk to a running ship. Make it the host with `:colony [%host ~zod]`, and end the day with `:colony [%tick ~]`.
+`./dev.sh <pier> <tmux session>` copies the desk to a running ship. Host a game from the menu, and end the turn there or with `:colony [%tick ~]`.
