@@ -25,6 +25,8 @@
   ^-  (list ship)
   (turn (gulf 1 6) |=(i=@ud `@p`(add (bex 126) (mul i 1.234.567))))
 ++  names   `(list @t)`~['Vesper' 'Cinder' 'Quill' 'Halcyon' 'Moth' 'Ansible']
+::  +ruled: news of what the host did to the game, not of the game itself
+++  ruled  |=(what=@tas ?=(?(%pace %span %door %pause %resume %back %out %let %hurry %swap) what))
 ++  rival   |=(p=ship (lien rivals |=(x=ship =(x p))))
 ++  worth   |=(t=@tas ?+(t 0 %galaxy 8, %vein 3, %array 3, %ridge 2, %plain 1))
 ++  yield
@@ -940,7 +942,11 @@
       moves   (skim moves.w |=([p=ship k=spot to=spot n=@ud] |((~(has in see) k) (~(has in see) to))))
       comets  (malt (skim ~(tap by comets.w) |=([k=spot *] (~(has in see) k))))
       offers  (malt (skim ~(tap by offers.w) |=([[a=ship b=ship] n=@ud] |(=(p `a) =(p `b)))))
-      news    (scag 300 (skip news.w |=(n=news &(=(%comet what.n) !=(p `who.n)))))
+      ::  what the host did is never cut off, however much else there is
+      news
+    =/  l  (skip news.w |=(n=news &(=(%comet what.n) !=(p `who.n))))
+    ?:  (lte (lent l) 300)  l
+    (weld (skim l |=(n=news (ruled what.n))) (scag 300 (skip l |=(n=news (ruled what.n)))))
       ps      (malt (turn ~(tap by ps.w) |=([x=ship y=player] ?:(=(p `x) [x y] [x y(e 0, prog 0, cyc 0, last 0)]))))
     ==
   ++  tidy

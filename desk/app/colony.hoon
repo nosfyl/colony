@@ -213,7 +213,7 @@
     =+  !<(cmd=$%([%host who=ship] [%tick ~] [%skip n=@ud]) vase)
     ?-    -.cmd
         %tick
-      =^  cards  state  turn-now:hc
+      =^  cards  state  hurry:hc
       [cards this]
     ::  as if that many days had passed. only for development: there's no way back
         %skip
@@ -221,6 +221,7 @@
       =.  state
         |-  ^-  state-3
         ?:  =(0 n.cmd)  state
+        =.  state  (rule:hc %hurry our.bowl 0)
         =.  state  end-day:hc
         $(n.cmd (dec n.cmd), next.hub (midnight:hc next.hub))
       [tell-all:hc this]
@@ -611,6 +612,11 @@
   =.  next.hub  ?:(=(~d1 every.hub) deadline (add now.bowl every.hub))
   =^  cards  state  catch-up
   [(weld cards tell-all) state]
+::  +hurry: the host ends the day, whoever isn't done
+++  hurry
+  ^-  (quip card state-3)
+  =?  state  !paused.hub  (rule %hurry our.bowl 0)
+  turn-now
 ++  show
   |=  p=ship
   ^-  (list card)
@@ -697,6 +703,8 @@
   =/  l  (skim saves.hub |=(s=save =(at at.s)))
   ?~  l  `state
   =/  s  i.l
+  =/  now  w.hub
+  =/  era  era.hub
   =.  hub
     %=  hub
       saves  (scag 14 `(list save)`[snapshot saves.hub])
@@ -705,7 +713,26 @@
       ::  a world that hasn't ended after all isn't a past one
       past  (skim past.hub |=(r=relic (lien hall.s |=(c=champ =(c champ.r)))))
     ==
+  =?  w.hub  &(?=(^ w.hub) ?=(^ now))
+    ::  going back doesn't undo the record of what the host did, nor of this
+    =/  to  day.u.w.hub
+    =/  did  (skim news.u.now |=(n=news (ruled:rules what.n)))
+    ::  in the same world ours is the whole record already
+    =/  had  (skip news.u.w.hub |=(n=news &(=(era era.hub) (ruled:rules what.n))))
+    `u.w.hub(news (weld (turn did |=(n=news n(day (min to day.n)))) had))
+  =.  state  (rule %back our.bowl ?:(&(=(era era.hub) ?=(^ now)) +(day.u.now) 0))
   again
+::  +rule: in the news, for everyone: what the host did to the game
+++  rule
+  |=  [what=@tas by=ship n=@ud]
+  ^-  state-3
+  ?~  w.hub  state
+  state(w.hub `u.w.hub(news [[day.u.w.hub what our.bowl by n] news.u.w.hub]))
+::  +carry: what the host did on a world's last day is told in the next one
+++  carry
+  |=  [from=world to=world]
+  ^-  world
+  to(news (turn (skim news.from |=(n=news &((ruled:rules what.n) =(day.n day.from)))) |=(n=news n(day day.to))))
 ::  +throw-out: their land is free again, and they can't come back until we say so
 ++  throw-out
   |=  p=ship
@@ -714,6 +741,7 @@
   =.  barred.hub  (~(put in barred.hub) p)
   =.  guests.hub  (~(del in guests.hub) p)
   =.  ads  (~(del by ads) p)
+  =.  state  (rule %out p 0)
   =/  was  (need w.hub)
   ?.  (~(has by ps.was) p)  [tell-all state]
   =/  new  (~(withdraw go:rules (~(unbind go:rules was) p)) p)
@@ -772,7 +800,7 @@
     |=  [p=ship x=player:rules]
     ?:  (rival:rules p)  ~
     ?.((gte (add 10 last.x) ?:(=(0 dead.x) day.next dead.x)) ~ `p)
-  state(hub hub(era +(era.hub), w `(open (sort stay az:rules)), old ~, log ~))
+  state(hub hub(era +(era.hub), w `(carry next (open (sort stay az:rules))), old ~, log ~))
 ++  moved
   |=  [was=world now=world]
   ^-  change
@@ -973,12 +1001,15 @@
     ?:  =(~ w.hub)  [(give (fail 400 'no game here')) state]
     =/  do  (str 'do')
     =^  cards  state
-      ?:  =('pause' do)  =.(paused.hub & [tell-all state])
-      ?:  =('resume' do)  =.(paused.hub | again)
+      ?:  =('pause' do)  =?(state !paused.hub (rule %pause our.bowl 0) =.(paused.hub & [tell-all state]))
+      ?:  =('resume' do)  =?(state paused.hub (rule %resume our.bowl 0) =.(paused.hub | again))
       ?:  =('rewind' do)  (rewind (fall (slaw %da (str 'at')) *@da))
       ?~  who  `state
       ?:  =('remove' do)  (throw-out u.who)
-      ?:  =('welcome' do)  `state(barred.hub (~(del in barred.hub) u.who))
+      ?:  &(=('welcome' do) (~(has in barred.hub) u.who))
+        =.  state  (rule %let u.who 0)
+        =.  barred.hub  (~(del in barred.hub) u.who)
+        [tell-all state]
       `state
     [(weld cards (give ok)) state]
   ::
@@ -997,7 +1028,7 @@
     =^  cards  state
       ?-    i.t.site
           %stop  =^(a state unlist =^(b state stop [(weld a b) state]))
-          %turn  turn-now
+          %turn  hurry
           %guest
         ?~  who  `state
         =/  add  =('add' (str 'do'))
@@ -1014,9 +1045,15 @@
         =/  every=@dr  ?:(=(0 day) every.hub (max ~m5 (min ~d1 (mul ~s1 day))))
         =/  days  (num 'len')
         =/  len  ?:(=(0 days) len.hub (max least-days (min most-days days)))
-        =.  len.hub  ?:(=(0 len) usual len)
+        =?  len  =(0 len)  usual
+        ::  from and to, in one number
+        =/  pair  |=([a=@ud b=@ud] (add (mul 1.000.000 a) b))
+        =?  state  !=(len len.hub)  (rule %span our.bowl (pair len.hub len))
+        =.  len.hub  len
+        =?  state  !=(every every.hub)  (rule %pace our.bowl (pair (div every.hub ~s1) (div every ~s1)))
+        =/  open  |(=(main our.bowl) !=([~ %b |] (~(get by p.u.jon) 'open')))
+        =?  state  !=(open open.hub)  (rule %door our.bowl ?:(open 1 0))
         =?  hub  !=(main our.bowl)
-          =/  open  !=([~ %b |] (~(get by p.u.jon) 'open'))
           %=  hub
             name    (end [3 40] (str 'name'))
             chat    (end [3 200] (str 'chat'))
@@ -1068,6 +1105,7 @@
       $(ds t.ds, was `w, w next, log [(moved w next) log])
     ?.  &(=([~ %b &] (~(get by p.u.jon) 'keep')) ?=(^ w.hub) !=(main our.bowl))
       [(give (json-response:gen:server (en-world:js w.done))) state]
+    =.  news.w.done  [[day.w.done %swap our.bowl our.bowl 0] news.w.done]
     =.  hub  hub(w `w.done, old was.done, orders ~, log log.done)
     [(weld tell-all (give ok)) state]
   ==

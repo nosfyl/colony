@@ -37,6 +37,8 @@ Both can be changed later: the length of a day from then on, the length of a gam
 
 A day shorter than a real one waits until somebody gives orders, so a quick game never runs on without you. A game that's invite-only has no public map. The host's ship holds the whole world, so play with hosts you trust. Games that anyone can join are listed for everybody.
 
+Whatever the host does to a game is in its news, under their name: a change of either length, opening or closing it, stopping the clock, ending a day early, going back a night, removing somebody. Going back doesn't take any of it out.
+
 Hosts can stop the clock, go back to any of the last nights, and remove a player.
 
 ## How it works
