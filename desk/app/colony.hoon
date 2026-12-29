@@ -32,7 +32,7 @@
 ::    or many, as if their time had passed:             :colony [%skip 30]
 ::
 /-  *colony
-/+  default-agent, dbug, server, rules=colony, js=colony-json
+/+  default-agent, dbug, server, etag=fresh, rules=colony, js=colony-json
 |%
 ::  the first release: one game at a time
 ::  hub:  only used by the host. log: newest first. next: when this day ends. old: the world a day ago
@@ -935,7 +935,9 @@
 ++  handle
   |=  [eyre-id=@ta req=inbound-request:eyre]
   ^-  (quip card state-3)
-  =/  give  (cury give-simple-payload:app:server eyre-id)
+  =/  give
+    |=  p=simple-payload:http
+    (give-simple-payload:app:server eyre-id (~(send etag bowl req) p))
   =/  rl    (parse-request-line:server url.request.req)
   =*  method  method.request.req
   ?:  ?=([%colony *] site.rl)
