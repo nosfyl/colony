@@ -1,13 +1,18 @@
 // %colony's rules. whole numbers only, and nothing random but `roll`, so lib/colony.hoon can match it exactly.
 // a world is a seed, how many days it can last, who joined when, and each day's orders. everyone's orders happen together, at midnight.
 export const C = {
-  start: 420, hull: 3, shield: 3, cycles: 5, bank: 10, reach: 3, hold: 3, base: 2, wide: 140, court: 34,
-  perHex: 34, minR: 7, apart: 5, idle: 5,
+  start: 420, shield: 3, cycles: 5, bank: 10, reach: 3, hold: 3, base: 2, wide: 140, court: 34,
+  minR: 7, apart: 5, idle: 5,
   land: { plain: [1, 0], vein: [3, 0], array: [0, 3], ridge: [1, 1], galaxy: [4, 4], dark: [0, 0] }, // [energy, data] a day
   claim: (n) => 5 + (n >> 1), moon: (m) => 40 + 25 * m, grow: (hub, l) => (hub === 'home' ? 45 : 35) * l, ship: 3, most: { home: 5, moon: 3 },
   upkeep: (n, ships) => Math.floor(n * n / 70) + Math.floor(ships * ships / 900) + (ships >> 2), cost: (k) => 2 + Math.floor((420 - k) / C.steep), steep: 80,
   wall: (hub, l) => (hub === 'home' ? 12 * l : hub === 'moon' ? 10 * l : 1), muster: (l) => 8 + 6 * l,
 };
+// what a host can set, and every world keeps its own. size: hexes for each colony. rivals: how many the host may add. meek: they don't outgrow the players.
+// purse and first: energy and cycles to begin with. siege: nights to take a home. quorum: the fewest votes that win the senate. ways: of winning before the last day.
+// earn: percent of energy land and hubs give. a short game earns faster, so that it gets as far
+export const earning = (len) => Math.min(200, Math.max(100, Math.floor(3000 / len)));
+export const CFG = { earn: 0, size: 34, rivals: 4, meek: true, purse: 160, first: 10, siege: 2, quorum: 4, ways: ['freeze', 'network', 'senate'] };
 // each 70 kelvins, a vane: one of two
 export const VANES = [[350, 'behn', 'ames'], [280, 'clay', 'gall'], [210, 'eyre', 'dill'], [140, 'iris', 'jael'], [70, 'khan', 'lick']];
 // behn: a cycle more a day. ames: ships go one further. clay: a fifth more energy. gall: a fifth more data. eyre: walls half as strong again.
@@ -24,9 +29,9 @@ const roll = (S, a, b, n) => mix(mix(S.seed, a), b) % n;
 function ring(S, d) { // the land d from the middle
   for (let q = -d; q <= d; q++) for (let r = -d; r <= d; r++) { if (Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) !== d) continue;
     const x = roll(S, q + 500, r + 500, 100); S.hex[key(q, r)] = { t: x < 48 ? 'plain' : x < 63 ? 'vein' : x < 78 ? 'array' : x < 88 ? 'ridge' : x < 90 ? 'galaxy' : 'dark', o: null, hub: null, l: 0 }; } }
-export function begin(seed, players, len = 30) {
-  const S = { seed, day: 0, len, R: 0, hex: {}, fl: {}, P: {}, comets: {}, sites: {}, moves: [], hold: {}, won: null, news: [], pacts: {}, offers: {}, gave: {} };
-  S.R = C.minR;
+export function begin(seed, players, len = 30, cfg = {}) {
+  const S = { seed, day: 0, len, cfg: { ...CFG, ...cfg }, R: 0, hex: {}, fl: {}, P: {}, comets: {}, sites: {}, moves: [], hold: {}, won: null, news: [], pacts: {}, offers: {}, gave: {} };
+  S.cfg.earn ||= earning(len); S.R = C.minR;
   for (let d = 0; d <= S.R; d++) ring(S, d);
   for (const p of players) join(S, p); return S;
 }
@@ -41,11 +46,11 @@ export const RIVALS = ['dyr-fampun', 'del-pocwyl', 'bes-rabpyx', 'sem-finryt', '
 export const rival = (p) => RIVALS.includes(p);
 export const people = (S) => alive(S).filter((p) => !rival(p));
 export function withdraw(S, p) { for (const k of mine(S, p)) Object.assign(S.hex[k], { o: null, hub: null, l: 0 }); for (const k of Object.keys(S.fl)) { delete S.fl[k][p]; if (!Object.keys(S.fl[k]).length) delete S.fl[k]; } delete S.P[p]; }
-export function fill(S) { for (const p of RIVALS.slice(0, 4)) if (alive(S).length < 6 && !S.P[p]) join(S, p); return S; }
+export function fill(S) { for (const p of RIVALS.slice(0, S.cfg.rivals)) if (alive(S).length < 6 && !S.P[p]) join(S, p); return S; }
 // a place with room round it. no room: the world gets bigger
 export function join(S, p) {
   if (!rival(p) && alive(S).length >= 6) { const r = alive(S).filter(rival).sort((a, b) => score(S, a) - score(S, b) || (a < b ? -1 : 1))[0]; if (r) withdraw(S, r); }
-  while (3 * S.R * (S.R + 1) + 1 < C.perHex * (alive(S).length + 1)) ring(S, ++S.R);
+  while (3 * S.R * (S.R + 1) + 1 < S.cfg.size * (alive(S).length + 1)) ring(S, ++S.R);
   const homes = Object.values(S.P).filter((x) => !x.dead).map((x) => x.home);
   let best = null, bs = -1;
   for (let tries = 0; !best && tries < 6; tries++) {
@@ -54,7 +59,7 @@ export function join(S, p) {
     if (!best) { S.R++; ring(S, S.R); }
   }
   const live = alive(S), avg = live.length ? Math.floor(live.reduce((n, x) => n + S.P[x].k, 0) / live.length) : C.start, d = S.day;
-  S.P[p] = { home: best, e: 100 + 35 * d, k: d ? Math.min(C.start, avg + 5) : C.start, prog: 0, cyc: C.cycles, hull: C.hull, born: d, shield: d + C.shield, vanes: [], to: null, last: d, dead: 0 };
+  S.P[p] = { home: best, e: S.cfg.purse + 35 * d, k: d ? Math.min(C.start, avg + 5) : C.start, prog: 0, cyc: S.cfg.first, hull: S.cfg.siege, born: d, shield: d + C.shield, vanes: [], to: null, last: d, dead: 0 };
   Object.assign(S.hex[best], { o: p, hub: 'home', l: 1 + Math.floor(d / 10), t: 'plain' });
   // someone who comes late gets land like someone who has been here a while
   const want = 6 + d; let edge = [best], got = 0; while (edge.length && got < want) { const next = []; for (const k of edge) for (const n of near(k)) { const h = S.hex[n]; if (h && !h.o && h.t !== 'dark' && !S.comets[n] && !S.fl[n] && got < want) { h.o = p; got++; next.push(n); } } edge = next; }
@@ -72,6 +77,7 @@ export function yields(S, p) {
   const H = hubs(S, p); let e = 0, d = 0;
   for (const k of mine(S, p)) { const h = S.hex[k]; if (h.hub === 'home') { e += 10 + 6 * h.l; d += 4 + 4 * h.l; continue; } if (h.hub) { e += 2 + 3 * h.l; d += 1 + 2 * h.l; } if (H.some((x) => dist(x, k) <= 2)) { e += C.land[h.t][0]; d += C.land[h.t][1]; } }
   if (has(S, p, 'clay')) e += Math.floor(e / 5); if (has(S, p, 'gall')) d += Math.floor(d / 5);
+  e = Math.floor(e * S.cfg.earn / 100);
   return [e, d];
 }
 // one order. false if it can't be done
@@ -147,7 +153,7 @@ export function network(S, p) { let k = S.P[p].home; const seen = new Set([k]), 
 export const senate = (S, p) => { const u = under(S, p).length; return 1 + (has(S, p, 'jael') ? u * 2 : u); };
 export const score = (S, p) => { const P = S.P[p]; if (P.dead) return 0; return mine(S, p).reduce((n, k) => n + (S.hex[k].t === 'galaxy' ? 6 : 1) + (S.hex[k].hub ? 3 * S.hex[k].l : 0), 0) + Math.floor((C.start - P.k) / 4) + 8 * under(S, p).length; };
 export const share = (n) => C.base + Math.floor(C.wide / n); // percent of the land that wins
-export const seats = (n) => Math.max(3, Math.floor((n * C.court + 99) / 100)); // votes that win
+export const seats = (S, n) => Math.max(S.cfg.quorum, Math.floor((n * C.court + 99) / 100) + S.cfg.quorum - 3); // votes that win
 
 // midnight. orders: { ship: [order] }
 // the first day that counts towards a win
@@ -166,7 +172,7 @@ export function tick(S, orders) {
     P.e += e - up; if (P.e < 0) { P.e = 0; for (const f of Object.values(S.fl)) if (f[p]) f[p] -= Math.ceil(f[p] / 4); } // can't pay: ships leave
     P.prog += d; let sum = 0; for (let c; P.k > 0 && P.prog * 30 >= (c = sum + C.cost(P.k)) * S.len; P.k--) sum = c; P.prog -= Math.ceil(sum * S.len / 30); // paced for thirty days, and stretched to the length of the game
     P.cyc = Math.min(C.bank, P.cyc + C.cycles + (has(S, p, 'behn') ? 1 : 0));
-    if (P.hull < C.hull && S.day - P.hit >= (has(S, p, 'lick') ? 1 : 3)) { P.hull++; P.hit = S.day; }
+    if (P.hull < S.cfg.siege && S.day - P.hit >= (has(S, p, 'lick') ? 1 : 3)) { P.hull++; P.hit = S.day; }
   }
   for (const k of Object.keys(S.fl)) for (const p of Object.keys(S.fl[k])) if (S.fl[k][p] < 1) delete S.fl[k][p];
   for (const k of Object.keys(S.fl)) if (!Object.keys(S.fl[k]).length) delete S.fl[k];
@@ -174,7 +180,8 @@ export function tick(S, orders) {
   // a win has to be held, in the open, for three days
   const now = {}, all = land(S), n = Object.keys(S.P).length;
   const folk = live.filter((p) => !rival(p));
-  for (const p of folk) { if (S.day < from(S)) break; if (S.P[p].k === 0 && S.P[p].hull === C.hull) now[p + ' freeze'] = 1; if (network(S, p) * 100 >= all * share(live.length)) now[p + ' network'] = 1; if (folk.length > 3 && senate(S, p) >= seats(folk.length)) now[p + ' senate'] = 1; }
+  for (const p of folk) { if (S.day < from(S)) break; if (S.P[p].k === 0 && S.P[p].hull === S.cfg.siege) now[p + ' freeze'] = 1; if (network(S, p) * 100 >= all * share(live.length)) now[p + ' network'] = 1; if (folk.length > S.cfg.quorum && senate(S, p) >= seats(S, folk.length)) now[p + ' senate'] = 1; }
+  for (const x in now) if (!S.cfg.ways.includes(x.split(' ')[1])) delete now[x];
   for (const x in S.hold) if (!now[x]) delete S.hold[x]; for (const x in now) { S.hold[x] = (S.hold[x] || 0) + 1; }
   const won = Object.keys(S.hold).filter((x) => S.hold[x] >= C.hold).sort((a, b) => score(S, b.split(' ')[0]) - score(S, a.split(' ')[0]) || (a < b ? -1 : 1))[0];
   if (won) S.won = [...won.split(' '), S.day]; else if (live.length === 1 && folk.length && n > 1) S.won = [live[0], 'last', S.day]; else if (S.day >= S.len && folk.length) S.won = [[...folk].sort((a, b) => score(S, b) - score(S, a) || (a < b ? -1 : 1))[0], 'score', S.day];
@@ -184,15 +191,17 @@ export const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i
 // a vane is picked when its kelvin is reached
 export const due = (S, p) => { const P = S.P[p], i = P.vanes.length; return i < VANES.length && P.k <= VANES[i][0] ? VANES[i].slice(1) : null; };
 
+// a meek rival stops at what the players have on average
+export const full = (S, p) => { if (!S.cfg.meek || !rival(p)) return false; const l = people(S); return !!l.length && mine(S, p).length >= Math.max(7, Math.floor(l.reduce((n, x) => n + mine(S, x).length, 0) / l.length)); };
 // how a rival thinks: simple, and the same on the ship. also what a new player is advised to do
 const WORTH = { galaxy: 8, vein: 3, array: 3, ridge: 2, plain: 1, dark: 0 };
 export function think(S, p, calm = false) {
   const T = structuredClone(S), out = [], i = Math.max(0, RIVALS.indexOf(p)), mood = calm ? 0 : i % 3, d = S.day, home = S.P[p].home, go = (o) => (order(T, p, o, []) ? (out.push(o), true) : false); // 0 builds, 1 raids, 2 studies
   const v = due(S, p); if (v) go({ a: 'vane', v: v[mood === 1 ? 1 : 0] });
   const foes = (k, r) => { let n = 0; for (const x of Object.keys(S.fl)) if (dist(x, k) <= r) for (const f of Object.keys(S.fl[x])) if (!friends(S, f, p)) n += S.fl[x][f]; return n; }, keep = 8 + d;
-  const danger = S.P[p].hull < C.hull || foes(home, 4) > (S.fl[home]?.[p] || 0); if (danger) go({ a: 'muster', k: home, n: 99 });
+  const danger = S.P[p].hull < S.cfg.siege || foes(home, 4) > (S.fl[home]?.[p] || 0); if (danger) go({ a: 'muster', k: home, n: 99 });
   // one attack a night, by the biggest army that can be spared
-  if (!calm && !danger && (mood === 1 || !roll(S, d, 700 + i, 3))) {
+  if (!calm && !danger && !full(S, p) && (mood === 1 || !roll(S, d, 700 + i, 3))) {
     const st = Object.keys(S.fl).filter((k) => S.fl[k][p]).map((k) => [k, S.fl[k][p] - (k === home ? keep : 0)]).sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]; let best = null, bw = 0;
     if (st && st[1] > 5) for (const k of Object.keys(S.hex).sort()) { const h = S.hex[k]; if (h.t === 'dark' || dist(k, st[0]) > C.reach || S.fl[k]?.[p]) continue; let w = 0, def = S.comets[k] || 0; for (const f of Object.keys(S.fl[k] || {})) if (f !== p) def += S.fl[k][f];
       if (S.sites[k]?.[0] === 'wreck') w = 9; else if (S.comets[k]) w = 5; else if (h.o && h.o !== p && S.P[h.o].shield <= d) { w = h.hub ? 7 : WORTH[h.t]; } if (h.o && h.o !== p) { if (S.P[h.o].shield > d) continue; def += C.wall(h.hub, h.l); } if (w > bw && st[1] * 2 > def * 3 + 4) { bw = w; best = [k, def]; } }
@@ -202,7 +211,7 @@ export function think(S, p, calm = false) {
     const M = mine(T, p).sort(), H = M.filter((k) => T.hex[k].hub), hh = T.hex[home];
     if (hh.l < C.most.home && hh.l < 2 + Math.floor(d / (mood === 2 ? 3 : 5)) && go({ a: 'grow', k: home })) continue;
     if (H.length < 1 + Math.floor((d + 3) / 5)) { let b = null, bw = 0; for (const k of M) if (!T.hex[k].hub && H.every((x) => dist(x, k) >= 3)) { const w = M.filter((x) => dist(x, k) <= 2).length; if (w > bw) { bw = w; b = k; } } if (b && go({ a: 'moon', k: b })) continue; }
-    if (M.length < 12 + 2 * d) { let b = null, bw = 0; for (const k of [...new Set(M.flatMap(near))].sort()) { const h = T.hex[k]; if (!h || h.o || h.t === 'dark' || T.comets[k]) continue; const w = WORTH[h.t] * (H.some((x) => dist(x, k) <= 2) ? 4 : 1) + (T.sites[k]?.[0] === 'flare' ? 20 : 0); if (w > bw) { bw = w; b = k; } } if (b && go({ a: 'claim', k: b })) continue; }
+    if (M.length < 12 + 2 * d && !full(T, p)) { let b = null, bw = 0; for (const k of [...new Set(M.flatMap(near))].sort()) { const h = T.hex[k]; if (!h || h.o || h.t === 'dark' || T.comets[k]) continue; const w = WORTH[h.t] * (H.some((x) => dist(x, k) <= 2) ? 4 : 1) + (T.sites[k]?.[0] === 'flare' ? 20 : 0); if (w > bw) { bw = w; b = k; } } if (b && go({ a: 'claim', k: b })) continue; }
     if (T.P[p].e > (mood === 1 ? 40 : 90) && go({ a: 'muster', k: home, n: 99 })) continue;
     break;
   }

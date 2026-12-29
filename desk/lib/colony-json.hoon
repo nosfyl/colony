@@ -13,6 +13,7 @@
   :~  seed+(num seed.w)
       day+(num day.w)
       len+(num len.w)
+      cfg+(en-cfg cfg.w)
       ['R' (num r.w)]
       :+  %hex  %o
       %-  malt
@@ -42,6 +43,38 @@
       :+  %news  %a
       %+  turn  (flop news.w)
       |=(n=news a+~[(num day.n) s+what.n (who who.n) (who by.n) (num n.n)])
+  ==
+++  en-cfg
+  |=  c=cfg
+  ^-  json
+  %-  pairs:enjs:format
+  :~  size+(num size.c)    rivals+(num rivals.c)  meek+b+meek.c      purse+(num purse.c)
+      first+(num first.c)  siege+(num siege.c)    quorum+(num quorum.c)  earn+(num earn.c)
+      ways+a+(turn (sort ~(tap in ways.c) aor) |=(w=@tas s+w))
+  ==
+::  +de-cfg: whatever is said, within bounds, and the rest as it was
+++  de-cfg
+  |=  [j=(map @t json) c=cfg]
+  ^-  cfg
+  =/  n
+    |=  [k=@t lo=@ud hi=@ud was=@ud]
+    ^-  @ud
+    =/  v  (~(get by j) k)
+    ?.  ?=([~ %n *] v)  was
+    (max lo (min hi (fall (rush p.u.v dem) was)))
+  %=  c
+    size    (n 'size' 20 60 size.c)
+    rivals  (n 'rivals' 0 4 rivals.c)
+    purse   (n 'purse' 50 600 purse.c)
+    first   (n 'first' 5 10 first.c)
+    siege   (n 'siege' 1 3 siege.c)
+    quorum  (n 'quorum' 3 4 quorum.c)
+    meek    =/(v (~(get by j) 'meek') ?:(?=([~ %b *] v) p.u.v meek.c))
+    ways
+      =/  v  (~(get by j) 'ways')
+      ?.  ?=([~ %a *] v)  ways.c
+      %-  silt
+      (skim `(list @tas)`~[%freeze %network %senate] |=(w=@tas (lien p.u.v |=(x=json =(x s+w)))))
   ==
 ++  en-player
   |=  x=player

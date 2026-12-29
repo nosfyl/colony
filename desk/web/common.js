@@ -12,7 +12,10 @@ export const mem = { get: (k) => { try { return localStorage.getItem(named(k)); 
 export const RNAMES = ['Vesper', 'Cinder', 'Quill', 'Halcyon', 'Moth', 'Ansible'], letter = (p) => RNAMES[RIVALS.indexOf(p)]?.[0];
 export const short = (p) => RNAMES[RIVALS.indexOf(p)] || (p.length > 15 ? p.slice(0, 7) + '_' + p.slice(-6) : p);
 // how long a day is, where it isn't one of ours
-export const pace = (s) => (!s || s === 86400 ? '' : (s % 3600 ? `${Math.round(s / 60)} min` : `${s / 3600} h`) + ' days');
+export const pace = (s) => (!s || s === 86400 ? '' : (s % 3600 ? `${Math.round(s / 60)} min` : `${s / 3600} h`) + ' turns'), turn = (s) => (!s || s === 86400 ? 'Day' : 'Turn');
+export const lasting = (s) => { const n = (x, w) => `${+x.toFixed(1)} ${w}${+x.toFixed(1) === 1 ? '' : 's'}`; return s < 7200 && s !== 3600 ? n(s / 60, 'minute') : s < 172800 && s !== 86400 ? n(s / 3600, 'hour') : n(s / 86400, 'day'); };
+// what this world goes by, where it isn't the usual
+export const terms = (S, every) => { const c = S.cfg, l = [`${S.len} turns of ${lasting(every)}`, c.size < 30 ? 'small map' : c.size > 40 ? 'large map' : '', `homes fall in ${c.siege} night${c.siege > 1 ? 's' : ''}`, c.purse > 200 ? 'rich start' : '', c.rivals ? '' : 'no computer rivals', c.ways.length === 3 ? '' : c.ways.length ? `wins: ${c.ways.join(', ')}` : 'points only']; return l.filter(Boolean).join(' · '); };
 export const HOW = { freeze: 'reached 0K', network: 'held the network', senate: 'won the senate', last: 'was the last one standing', score: 'had the highest score' };
 const hsl = (H, s, l) => { const f = (n) => { const k = (n + H / 30) % 12; return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); }; return [f(0), f(8), f(4)].join(','); };
 // you wear the accent; everyone else gets a colour of their own, far from it
@@ -31,7 +34,7 @@ export const ranks = (S) => Object.keys(S.P).map((p) => ({ p, n: score(S, p), P:
 export function races(S) {
   const live = people(S); if (!live.length) return []; const top = (f) => live.map((p) => [p, f(p)]).sort((a, b) => b[1] - a[1])[0], all = land(S), need = share(alive(S).length), [a, k] = top((p) => C.start - S.P[p].k), [b, n] = top((p) => network(S, p) * 100 / all), [c, v] = top((p) => senate(S, p));
   const held = (p, w) => S.hold[p + ' ' + w] || 0;
-  return [{ id: 'freeze', name: 'Freeze', p: a, at: k / C.start, text: S.P[a].k + 'K', held: held(a, 'freeze') }, { id: 'network', name: 'Network', p: b, at: Math.min(1, n / need), text: `${Math.floor(n)}/${need}%`, held: held(b, 'network') }, live.length > 3 && v > 1 ? { id: 'senate', name: 'Senate', p: c, at: Math.min(1, v / seats(live.length)), text: `${v}/${seats(live.length)}`, held: held(c, 'senate') } : { id: 'senate', name: 'Senate', p: null, at: 0, text: '', held: 0 }];
+  return [{ id: 'freeze', name: 'Freeze', p: a, at: k / C.start, text: S.P[a].k + 'K', held: held(a, 'freeze') }, { id: 'network', name: 'Network', p: b, at: Math.min(1, n / need), text: `${Math.floor(n)}/${need}%`, held: held(b, 'network') }, live.length > S.cfg.quorum && v > 1 ? { id: 'senate', name: 'Senate', p: c, at: Math.min(1, v / seats(S, live.length)), text: `${v}/${seats(S, live.length)}`, held: held(c, 'senate') } : { id: 'senate', name: 'Senate', p: null, at: 0, text: '', held: 0 }].filter((r) => S.cfg.ways.includes(r.id));
 }
 // what lasts from one world to the next
 const RANKS = [[0, 'Drifter'], [50, 'Settler'], [200, 'Pilot'], [500, 'Navigator'], [1000, 'Captain'], [2000, 'Warden'], [3500, 'Admiral'], [6000, 'Luminary']];
@@ -44,7 +47,8 @@ export const raceView = (S, col, glow) => h('div', { class: 'races' }, races(S).
 // what the host did to the game, which everyone gets to know
 const span = (s) => (s % 3600 ? `${Math.round(s / 60)} minutes` : s === 3600 ? 'an hour' : `${s / 3600} hours`), RULED = {
   pace: (d, n) => ` changed how long a day lasts, from ${span(Math.floor(n / 1e6))} to ${span(n % 1e6)}`, span: (d, n) => ` changed how long the next game lasts, from ${Math.floor(n / 1e6)} days to ${n % 1e6}`, door: (d, n) => (n ? ' opened the game to anyone' : ' made the game invite-only'), pause: () => ' stopped the clock', resume: () => ' started the clock again',
-  back: (d, n) => (!n ? ` went back to day ${d}, from the world after it` : n - 1 > d ? ` went back from day ${n - 1} to day ${d}` : ` went back to earlier on day ${d}`), out: (d, n, b) => [' removed ', b], let: (d, n, b) => [' let ', b, ' back in'], hurry: () => ' ended the day early', swap: () => ' put another world in its place' };
+  back: (d, n) => (!n ? ` went back to day ${d}, from the world after it` : n - 1 > d ? ` went back from day ${n - 1} to day ${d}` : ` went back to earlier on day ${d}`), out: (d, n, b) => [' removed ', b], let: (d, n, b) => [' let ', b, ' back in'], hurry: () => ' ended the day early', swap: () => ' put another world in its place',
+  terms: (d, n) => ` changed the next world: ${['map size', 'rivals', 'start', 'siege', 'ways to win'].filter((_, i) => n >> i & 1).join(', ')}` };
 // the news, a night at a time, with the same thing said once
 export function newsView(S, col, look, glow) {
   const by = {}; for (const [d, w, a, b, n] of S.news) (by[d] ||= []).push([w, a, b, n]); const who = (p) => h('b', { style: `color:rgb(${col(p)})` }, short(p));

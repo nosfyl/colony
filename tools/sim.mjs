@@ -4,7 +4,7 @@ if (process.env.C) Object.assign(G.C, JSON.parse(process.env.C)); const [months 
 const hows = {}, live = {}, K0 = {}, rank = {}; let sieges = 0, gone = 0; const ev = {};
 for (let m = from; m < from + months; m++) {
   let r = m * 7919 + 13; const rnd = () => (r = G.mix(r, 5)) / 2 ** 32, who = {}; for (let i = 0; i < N; i++) who['p' + i] = i < names.length ? names[(i + m) % names.length] : names[Math.floor(rnd() * names.length)];
-  const S = G.begin(m * 31 + 7, Object.keys(who), L); kinds(who); G.fill(S); for (const p in S.P) who[p] ||= 'rival ' + ['builder', 'raider', 'scholar'][G.RIVALS.indexOf(p) % 3]; let lead = null, fl = 0;
+  const S = G.begin(m * 31 + 7, Object.keys(who), L, JSON.parse(process.env.CFG || '{}')); kinds(who); G.fill(S); for (const p in S.P) who[p] ||= 'rival ' + ['builder', 'raider', 'scholar'][G.RIVALS.indexOf(p) % 3]; let lead = null, fl = 0;
   for (let d = 1; d <= L && !S.won; d++) {
     if (d === 8 || d === 15) { const p = 'late' + d; who[p] = 'settler'; G.join(S, p); }
     const o = {}; for (const p of G.people(S)) o[p] = play(S, p, who[p], rnd); for (const p in S.P) if (S.P[p].dead && !G.rival(p)) { const c = Object.keys(S.hex).filter((k) => G.prey(S, k, S.day)), l = G.alive(S).sort((a, b) => G.score(S, b) - G.score(S, a))[0], t = c.filter((k) => S.hex[k].o === l), f = t.length ? t : c; if (f.length) o[p] = [{ a: 'haunt', k: f[Math.floor(rnd() * f.length)] }]; } G.tick(S, o);

@@ -9,11 +9,13 @@
 ::    g is the host of the game that's meant: ~nosfyl if it's left out
 ::
 ::      GET   /apps/colony/api/state?g=  what we know, and our orders for tonight
-::      POST  /apps/colony/api/join      {g}
+::      POST  /apps/colony/api/join      {g}     into this world, or into the next if this one is over
 ::      POST  /apps/colony/api/orders    {g, y, m, day, l: [order]}   all of them, each time
 ::      POST  /apps/colony/api/ready     {g, y, m, day, on}           done, or not after all
 ::      POST  /apps/colony/api/games     {do: "add" | "drop", who}
-::      POST  /apps/colony/api/host      {name, every, len, open, chat}   begin, or change it
+::      POST  /apps/colony/api/host      {name, every, len, open, chat, size, rivals, ..}   begin, or
+::                                       change it. all but the name, the door, the chat and the
+::                                       length of a day wait for the next world
 ::      POST  /apps/colony/api/stop      {}
 ::      POST  /apps/colony/api/guest     {do: "add" | "drop", who}
 ::      POST  /apps/colony/api/turn      {}                           end the turn now
@@ -29,6 +31,7 @@
 ::
 ::    from the dojo, see another ship's game:          :colony [%host ~nec]
 ::    and a host can end the day now:                  :colony [%tick ~]
+::    and set how long a day and a game last:         :colony [%pace ~h12 20]
 ::    or many, as if their time had passed:             :colony [%skip 30]
 ::
 /-  *colony
@@ -72,6 +75,14 @@
       nudge=[y=@ud m=@ud day=@ud]
       about=(unit about)
   ==
++$  seat-3
+  $:  v=(unit view-2)
+      sent=?(%none %wait %in %no)
+      told=[era=@ud day=@ud]
+      shut=?
+      nudge=[era=@ud day=@ud]
+      about=(unit about)
+  ==
 +$  seat
   $:  v=(unit view)
       sent=?(%none %wait %in %no)
@@ -94,6 +105,23 @@
 ::           told ~nosfyl about our game. era: which world this is. len: the days the next one gets
 +$  state-3
   $:  %3
+      seats=(map ship seat-3)
+      invites=(map ship @t)
+      deaf=(set ship)
+      notify=?(%all %some %none)
+      ads=listings
+      $=  hub
+      $:  name=@t  every=@dr  open=?  guests=(set ship)  chat=@t  ready=(set ship)
+          stances=(map ship stance)  paused=?  barred=(set ship)
+          saves=(list save-2)  past=(list relic-2)  listed=@da
+          era=@ud  len=@ud  next=@da  w=(unit world-2)  old=(unit world-2)
+          orders=(map ship (list order))  hall=(list champ)  timer=(unit @da)
+          log=(list change)  records=(map ship record)
+      ==
+  ==
+::  cfg: how the next world is set up. keen: who asked to be in it
++$  state-4
+  $:  %4
       seats=(map ship seat)
       invites=(map ship @t)
       deaf=(set ship)
@@ -103,7 +131,7 @@
       $:  name=@t  every=@dr  open=?  guests=(set ship)  chat=@t  ready=(set ship)
           stances=(map ship stance)  paused=?  barred=(set ship)
           saves=(list save)  past=(list relic)  listed=@da
-          era=@ud  len=@ud  next=@da  w=(unit world)  old=(unit world)
+          era=@ud  len=@ud  =cfg  keen=(set ship)  next=@da  w=(unit world)  old=(unit world)
           orders=(map ship (list order))  hall=(list champ)  timer=(unit @da)
           log=(list change)  records=(map ship record)
       ==
@@ -124,7 +152,9 @@
       ~  ~  notify.old
       ['' ~d1 & ~ '' ~ hub.old]
   ==
-++  world-up  |=(w=world-1 `world`[seed.w day.w usual r.w hex.w fl.w ps.w comets.w sites.w moves.w hold.w won.w news.w ~ ~ ~])
+++  world-up  |=(w=world-1 `world-2`[seed.w day.w usual r.w hex.w fl.w ps.w comets.w sites.w moves.w hold.w won.w news.w ~ ~ ~])
+++  world-old   |=(w=world `world-2`[seed.w day.w len.w r.w hex.w fl.w ps.w comets.w sites.w moves.w hold.w won.w news.w pacts.w offers.w gave.w])
+++  world-new   |=(w=world-2 `world`[seed.w day.w len.w before:rules r.w hex.w fl.w ps.w comets.w sites.w moves.w hold.w won.w news.w pacts.w offers.w gave.w])
 ++  world-down  |=(w=world `world-1`[seed.w day.w r.w hex.w fl.w ps.w comets.w sites.w moves.w hold.w won.w news.w])
 ++  two-to-three
   |=  old=state-2
@@ -140,17 +170,33 @@
     $(l t.l, out [[+((lent out)) who.i.l how.i.l day.i.l top.i.l] out])
   :*  %3
       ::  what the host told us comes again, in the new shape
-      (~(run by seats.old) |=(s=seat-2 `seat`[~ sent.s [0 0] shut.s [0 0] about.s]))
+      (~(run by seats.old) |=(s=seat-2 `seat-3`[~ sent.s [0 0] shut.s [0 0] about.s]))
       invites.old  deaf.old  notify.old  ~
       name.h  every.h  open.h  guests.h  chat.h  ready.h
       ~  |  ~  ~  ~  *@da
       ?~(w.h n +(n))  usual  next.h  (bind w.h world-up)  (bind old.h world-up)
       orders.h  hall  timer.h  log.h  records.h
   ==
+++  three-to-four
+  |=  old=state-3
+  ^-  state-4
+  =/  h  hub.old
+  :*  %4
+      (~(run by seats.old) |=(s=seat-3 `seat`[~ sent.s told.s shut.s nudge.s about.s]))
+      invites.old  deaf.old  notify.old  ads.old
+      name.h  every.h  open.h  guests.h  chat.h  ready.h
+      stances.h  paused.h  barred.h
+      %+  turn  saves.h
+      |=(s=save-2 `save`[at.s era.s next.s (bind w.s world-new) (bind old.s world-new) orders.s hall.s log.s records.s])
+      (turn past.h |=(r=relic-2 `relic`[champ.r log.r (world-new world.r)]))
+      listed.h  era.h  len.h  usual:rules  ~  next.h
+      (bind w.h world-new)  (bind old.h world-new)
+      orders.h  hall.h  timer.h  log.h  records.h
+  ==
 --
 ::
 %-  agent:dbug
-=|  state-3
+=|  state-4
 =*  state  -
 ^-  agent:gall
 =<
@@ -162,7 +208,7 @@
 ++  on-init
   ^-  (quip card _this)
   =.  seats  (my [main new-seat] ~)
-  =.  hub  hub(every ~d1, len usual, open &)
+  =.  hub  hub(every ~d1, len usual, cfg usual:rules, open &)
   =?  state  =(our.bowl main)  start:hc
   =^  cards  state  begin:hc
   :_  this
@@ -175,19 +221,23 @@
   |=  =vase
   ^-  (quip card _this)
   ::  a saved world we can't read must stop the upgrade, never begin another
-  =/  old  !<($%(state-1 state-2 state-3) vase)
+  =/  old  !<($%(state-1 state-2 state-3 state-4) vase)
   =/  bye=(list card)
     ?-  -.old
       %1  [%pass /feed %agent [host.old %colony] %leave ~]~
       %2  (turn ~(tap in ~(key by seats.old)) |=(g=ship `card`[%pass /feed/(scot %p g) %agent [g %colony] %leave ~]))
-      %3  ~
+      ::  the world has another shape, so it's another feed
+      %3  (turn ~(tap in ~(key by seats.old)) |=(g=ship `card`[%pass /play/(scot %p g) %agent [g %colony] %leave ~]))
+      %4  ~
     ==
   =.  state
     ?-  -.old
-      %1  (two-to-three (one-to-two old))
-      %2  (two-to-three old)
-      %3  old
+      %1  (three-to-four (two-to-three (one-to-two old)))
+      %2  (three-to-four (two-to-three old))
+      %3  (three-to-four old)
+      %4  old
     ==
+  =?  hub  &(?=(%3 -.old) ?=(^ w.hub) =(0 day.u.w.hub))  renew:hc
   =^  cards  state  begin:hc
   [(weld bye cards) this]
 ::
@@ -210,21 +260,26 @@
   ::
       %noun
     ?>  =(our src):bowl
-    =+  !<(cmd=$%([%host who=ship] [%tick ~] [%skip n=@ud]) vase)
+    =+  !<(cmd=$%([%host who=ship] [%tick ~] [%skip n=@ud] [%pace every=@dr len=@ud]) vase)
     ?-    -.cmd
         %tick
       =^  cards  state  hurry:hc
       [cards this]
     ::  as if that many days had passed. only for development: there's no way back
         %skip
-      ?>  &(!=(~ w.hub) !=(main our.bowl) =(~d1 every.hub))
+      ?>  &(!=(~ w.hub) !=(main our.bowl) fixed:hc)
       =.  state
-        |-  ^-  state-3
+        |-  ^-  state-4
         ?:  =(0 n.cmd)  state
         =.  state  (rule:hc %hurry our.bowl 0)
         =.  state  end-day:hc
-        $(n.cmd (dec n.cmd), next.hub (midnight:hc next.hub))
+        $(n.cmd (dec n.cmd), next.hub (bell:hc next.hub))
       [tell-all:hc this]
+    ::
+        %pace
+      ?>  &(!=(~ w.hub) (gte every.cmd ~m5) (lte every.cmd ~d1) (gte len.cmd least-days) (lte len.cmd most-days))
+      =^  cards  state  (set-up:hc name.hub every.cmd len.cmd cfg.hub)
+      [cards this]
     ::
         %host
       =?  state  &(=(our.bowl who.cmd) =(~ w.hub))  start:hc
@@ -240,7 +295,7 @@
   ?:  ?=([%v2 %list ~] path)
     ?>  =(main our.bowl)
     [[%give %fact ~ %colony-listings !>(ads)]~ this]
-  ?.  ?=([?(%v1 %v2) ?(%play %about) @ ~] path)  (on-watch:def path)
+  ?.  ?=([?(%v1 %v2 %v3) ?(%play %about) @ ~] path)  (on-watch:def path)
   ?<  =(~ w.hub)
   ?>  =(src.bowl (slav %p i.t.t.path))
   ?>  (allowed:hc src.bowl)
@@ -252,7 +307,7 @@
   |=  [=wire =sign:agent:gall]
   ^-  (quip card _this)
   ?+    wire  (on-agent:def wire sign)
-      [%play @ ~]
+      [%turn @ ~]
     =/  g  (slav %p i.t.wire)
     =/  s  (~(get by seats) g)
     ?~  s  `this
@@ -266,7 +321,7 @@
         %fact
       ?.  ?=(%colony-tell p.cage.sign)  `this
       =/  tel  !<(tell q.cage.sign)
-      ?.  ?=(%now -.tel)  `this
+      ?.  ?=(%turn -.tel)  `this
       =/  new  view.tel
       =/  cards=(list card)  (news-cards:hc g u.s new)
       [cards this(seats (~(put by seats) g u.s(v `new, told [era.new day.world.new])))]
@@ -305,7 +360,7 @@
       `this(ads !<(listings q.cage.sign))
     ==
   ::
-      [?(%feed %ask) *]  `this  ::  from earlier releases
+      [?(%feed %play %ask) *]  `this  ::  from earlier releases
       [?(%letter %ready %stance %listing) *]  `this
       [%hark ~]  `this
   ==
@@ -357,10 +412,14 @@
     ~h5
   ~h6
 ++  local     |=(t=@da `@da`(sub t (behind t)))
-++  midnight  ::  the first one after `t`
+::  +fixed: a day or half a day ends at midnight, or noon as well, whoever is there. anything
+::  shorter waits for somebody
+++  fixed     |(=(~d1 every.hub) =(~h12 every.hub))
+++  bell      ::  the first end of a day after `t`
   |=  t=@da
   ^-  @da
-  =/  d  (add ~2026.1.1 (mul ~d1 +((div (sub (local t) ~2026.1.1) ~d1))))
+  =/  e  ?:(=(~h12 every.hub) ~h12 ~d1)
+  =/  d  (add ~2026.1.1 (mul e +((div (sub (local t) ~2026.1.1) e))))
   (add d (behind (add d ~h6)))
 ::
 ::  a player's side
@@ -368,7 +427,7 @@
 ++  retry
   |=  g=ship
   `card`[%pass /retry/(scot %p g) %arvo %b %wait (add now.bowl ?:(=(main g) ~m5 ~m30))]
-++  open-feed   |=(g=ship `card`[%pass /play/(scot %p g) %agent [g %colony] %watch /v2/play/(scot %p our.bowl)])
+++  open-feed   |=(g=ship `card`[%pass /turn/(scot %p g) %agent [g %colony] %watch /v3/play/(scot %p our.bowl)])
 ++  open-list   `card`[%pass /list %agent [main %colony] %watch /v2/list]
 ++  open-about  |=(g=ship `card`[%pass /about/(scot %p g) %agent [g %colony] %watch /v1/about/(scot %p our.bowl)])
 ::  +feeds: listen to a host, if we aren't
@@ -379,16 +438,16 @@
     ?:  |(!=(main g) =(main our.bowl) (~(has by wex.bowl) [/list main %colony]))  ~
     ~[open-list]
   %+  weld
-    ?:((~(has by wex.bowl) [/play/(scot %p g) g %colony]) ~ ~[(open-feed g)])
+    ?:((~(has by wex.bowl) [/turn/(scot %p g) g %colony]) ~ ~[(open-feed g)])
   ?:((~(has by wex.bowl) [/about/(scot %p g) g %colony]) ~ ~[(open-about g)])
 ++  begin
-  ^-  (quip card state-3)
+  ^-  (quip card state-4)
   =/  a=(list card)  (zing (turn ~(tap in ~(key by seats)) feeds))
   =^  b  state  catch-up
   [(weld b a) state]
 ++  add-game
   |=  g=ship
-  ^-  (quip card state-3)
+  ^-  (quip card state-4)
   =.  invites  (~(del by invites) g)
   =.  deaf  (~(del in deaf) g)
   =^  b  state  ?.(=(our.bowl g) `state catch-up)
@@ -396,17 +455,17 @@
   [(weld b (feeds g)) state]
 ++  drop-game
   |=  g=ship
-  ^-  (quip card state-3)
+  ^-  (quip card state-4)
   ?:  (~(has by invites) g)  `state(invites (~(del by invites) g), deaf (~(put in deaf) g))
   ?:  |(=(main g) !(~(has by seats) g))  `state
   :_  state(seats (~(del by seats) g))
-  :~  [%pass /play/(scot %p g) %agent [g %colony] %leave ~]
+  :~  [%pass /turn/(scot %p g) %agent [g %colony] %leave ~]
       [%pass /about/(scot %p g) %agent [g %colony] %leave ~]
   ==
 ::  +take-letter: somebody asks us into their game. once each, and never again after a no
 ++  take-letter
   |=  =letter
-  ^-  (quip card state-3)
+  ^-  (quip card state-4)
   =*  g  src.bowl
   ?>  (lte (met 3 g) 4)
   ?>  (lte (met 3 name.letter) 40)
@@ -423,7 +482,7 @@
   ^-  (list card)
   =/  told  told.s
   =/  was  was.v
-  =/  slow  |(?=(~ about.s) =(~d1 every.u.about.s))
+  =/  slow  |(?=(~ about.s) (gte every.u.about.s ~h12))
   =/  now=[era=@ud day=@ud]  [era.v day.world.v]
   ::  the first we hear of a game isn't news
   ?:  |(=(told now) =(0 era.told) =(0 day.world.v) =(%none notify) ?=(~ was.v))  ~
@@ -439,8 +498,8 @@
     ?~(i [%ship p] [%emph (snag u.i names:rules)])
   =/  won=(list (list hark-content))
     ?.  &(?=(^ won.w) ?=(~ won.u.was.v))  ~
-    ?:  =(our.bowl who.u.won.w)  ~['You won']~
-    ~[(call who.u.won.w) ' won the game']~
+    ?:  =(our.bowl who.u.won.w)  ~['You won. Open Colony to be in the next world']~
+    ~[(call who.u.won.w) ' won the game. Open Colony to be in the next world']~
   =/  big=(list (list hark-content))
     %+  murn  today
     |=  n=news
@@ -548,7 +607,7 @@
   `about`[name.hub every.hub open.hub chat.hub ?~(w.hub 0 day.u.w.hub) (~(uni in ready.hub) (~(del in away) p))]
 ++  watchers
   ^-  (list [p=ship =path])
-  (skim ~(val by sup.bowl) |=([p=ship =path] ?=([?(%v1 %v2) ?(%play %about) *] path)))
+  (skim ~(val by sup.bowl) |=([p=ship =path] ?=([?(%v1 %v2 %v3) ?(%play %about) *] path)))
 ::  +tell-ready: who's done changed
 ++  tell-ready
   ^-  (list card)
@@ -570,29 +629,29 @@
   [%give %fact ~[path] %colony-about !>((about-us p))]
 ::  +start: a new world of our own
 ++  start
-  ^-  state-3
+  ^-  state-4
   =/  w  (open ~)
   %=    state
       hub
     %=  hub
       era  +(era.hub)  w  `w  old  ~  orders  ~  log  [(moved *world w) ~]  timer  ~  ready  ~
-      saves  ~  paused  |
-      next  ?:(=(~d1 every.hub) (midnight now.bowl) (add now.bowl every.hub))
+      saves  ~  paused  |  keen  ~
+      next  ?:(fixed (bell now.bowl) (add now.bowl every.hub))
     ==
   ==
 ++  stop
-  ^-  (quip card state-3)
-  :_  state(hub hub(w ~, old ~, orders ~, ready ~, guests ~, log ~, timer ~, saves ~, past ~, stances ~, barred ~, paused |, listed *@da), seats (~(del by seats) our.bowl))
+  ^-  (quip card state-4)
+  :_  state(hub hub(w ~, old ~, orders ~, ready ~, guests ~, log ~, timer ~, saves ~, past ~, stances ~, barred ~, keen ~, paused |, listed *@da), seats (~(del by seats) our.bowl))
   =/  out  (turn watchers |=([p=ship =path] `card`[%give %kick ~[path] `p]))
   ?~  timer.hub  out
   [[%pass /midnight %arvo %b %rest u.timer.hub] out]
-::  +deadline: the midnight that gives everyone a whole day, for a day that began early.
+::  +deadline: the end that gives everyone a whole day, for a day that began early
 ++  deadline
   ^-  @da
-  =/  n  (midnight now.bowl)
+  =/  n  (bell now.bowl)
   |-  ^-  @da
-  ?:  (gte n (add now.bowl ~h22))  n
-  $(n (midnight n))
+  ?:  (gte n (add now.bowl (sub every.hub ~h2)))  n
+  $(n (bell n))
 ::  +all-ready: on ~nosfyl nobody can run ahead alone, before the others have come
 ++  all-ready
   ^-  ?
@@ -605,16 +664,16 @@
   ==
 ::  +turn-now: everyone's done, or the host doesn't want to wait
 ++  turn-now
-  ^-  (quip card state-3)
+  ^-  (quip card state-4)
   ?<  =(~ w.hub)
   ?:  paused.hub  `state
   =.  state  end-day
-  =.  next.hub  ?:(=(~d1 every.hub) deadline (add now.bowl every.hub))
+  =.  next.hub  ?:(fixed deadline (add now.bowl every.hub))
   =^  cards  state  catch-up
   [(weld cards tell-all) state]
 ::  +hurry: the host ends the day, whoever isn't done
 ++  hurry
-  ^-  (quip card state-3)
+  ^-  (quip card state-4)
   =?  state  !paused.hub  (rule %hurry our.bowl 0)
   turn-now
 ++  show
@@ -630,7 +689,9 @@
   |=  [v=@ta p=ship]
   ^-  tell
   =/  x  (view-of p)
-  ?:  =(%v2 v)  [%now x]
+  ?:  =(%v3 v)  [%turn x]
+  ?:  =(%v2 v)
+    [%now ver.x era.x next.x (world-old world.x) (bind was.x world-old) mine.x in.x hall.x records.x stance.x paused.x]
   [%view ver.x 0 era.x next.x (world-down world.x) (bind was.x world-down) mine.x in.x (turn hall.x |=(c=champ `champ-1`[0 c])) records.x]
 ++  view-of
   |=  p=ship
@@ -641,26 +702,26 @@
       ?~(old.hub ~ `(~(fog go:rules u.old.hub) `p))
       (~(gut by orders.hub) p ~)
       (lent (skim ~(tap in ~(key by orders.hub)) ~(is-live go:rules w)))  (scag 24 hall.hub)
-      records.hub  stance  paused.hub
+      records.hub  stance  paused.hub  keen.hub
   ==
-++  fresh  |=(who=(list ship) (begin:rules (end 5 (shax (jam [%colony eny.bowl now.bowl]))) len.hub who))
+++  fresh  |=(who=(list ship) (begin:rules (end 5 (shax (jam [%colony eny.bowl now.bowl]))) len.hub cfg.hub who))
 ++  open   |=(who=(list ship) ~(fill go:rules (fresh who)))  ::  with rivals, if there's room
 ::  +catch-up: end every day that's over, tell everyone, and wait for the next midnight
 ::    a faster game waits for somebody to give orders, and never plays turns that nobody saw
 ++  catch-up
-  ^-  (quip card state-3)
+  ^-  (quip card state-4)
   ?:  |(=(~ w.hub) paused.hub)  `state
   =?  log.hub  =(~ log.hub)  [(moved *world (need w.hub)) ~]
   =/  was  next.hub
   =.  state
-    ?.  =(~d1 every.hub)
+    ?.  fixed
       ?:  (gth next.hub now.bowl)  state
       =?  state  |(!=(~ orders.hub) !=(~ ready.hub) !=(~ won:(need w.hub)))  end-day
       state(next.hub (add now.bowl every.hub))
-    |-  ^-  state-3
+    |-  ^-  state-4
     ?:  (gth next.hub now.bowl)  state
     =.  state  end-day
-    $(next.hub (midnight next.hub))
+    $(next.hub (bell next.hub))
   =/  set=(list card)
     ?:  =(timer.hub `next.hub)  ~
     =/  wait=card  [%pass /midnight %arvo %b %wait next.hub]
@@ -672,7 +733,7 @@
   [:(weld set tell-all ad) state]
 ::  +announce: our game on ~nosfyl's list, if anyone may join. at most twice a day
 ++  announce
-  ^-  (quip card state-3)
+  ^-  (quip card state-4)
   ?:  |(=(main our.bowl) =(~ w.hub))  `state
   ?.  open.hub  unlist
   ::  a game from before there was a list isn't on it until its host saves the settings again
@@ -682,24 +743,59 @@
   :_  state(listed.hub now.bowl)
   [(to-main `ask`[%list name.hub every.hub (lent (players w)) day.w len.w])]~
 ++  unlist
-  ^-  (quip card state-3)
+  ^-  (quip card state-4)
   ?:  =(*@da listed.hub)  `state
   [[(to-main `ask`[%unlist ~])]~ state(listed.hub *@da)]
 ++  to-main  |=(=ask `card`[%pass /listing %agent [main %colony] %poke %colony-ask !>(ask)])
 ::  +again: when the day ends, after a pause or a step back
 ++  again
-  ^-  (quip card state-3)
+  ^-  (quip card state-4)
   =?  next.hub  (lte next.hub now.bowl)
-    ?:(=(~d1 every.hub) deadline (add now.bowl every.hub))
+    ?:(fixed deadline (add now.bowl every.hub))
   =^  cards  state  catch-up
   [(weld cards tell-all) state]
+::  +set-up: how long a day lasts, from now on, and what the next world will be like. a world
+::  that nobody is in yet is made again
+++  set-up
+  |=  [name=@t every=@dr len=@ud new=cfg]
+  ^-  (quip card state-4)
+  =.  name.hub  name
+  ::  from and to, in one number
+  =/  pair  |=([a=@ud b=@ud] (add (mul 1.000.000 a) b))
+  =?  state  !=(len len.hub)  (rule %span our.bowl (pair len.hub len))
+  =?  state  !=(every every.hub)  (rule %pace our.bowl (pair (div every.hub ~s1) (div every ~s1)))
+  =/  had  cfg.hub
+  ::  which of them changed, a bit for each
+  =/  bits
+    ;:  add
+      ?:(=(size.new size.had) 0 1)
+      ?:(&(=(rivals.new rivals.had) =(meek.new meek.had)) 0 2)
+      ?:(&(=(purse.new purse.had) =(first.new first.had)) 0 4)
+      ?:(=(siege.new siege.had) 0 8)
+      ?:(&(=(ways.new ways.had) =(quorum.new quorum.had)) 0 16)
+    ==
+  =?  state  !=(0 bits)  (rule %terms our.bowl bits)
+  =/  redo  &(?=(^ w.hub) |(!=(len len.hub) !=(0 bits)) (levy ~(tap by ps.u.w.hub) |=([p=ship *] (rival:rules p))))
+  =.  len.hub  len
+  =.  cfg.hub  new
+  =/  was  every.hub
+  =.  every.hub  every
+  ::  a shorter day begins with this one, a longer one with the next
+  =?  next.hub  (lth every was)  (min next.hub ?:(fixed (bell now.bowl) (add now.bowl every)))
+  =?  hub  redo  renew
+  =^  a  state  catch-up
+  =^(b state announce [:(weld a tell-all b) state])
+::  +renew: another world in place of one that hasn't begun
+++  renew
+  =/  w  (carry (need w.hub) (open ~))
+  hub(w `w, old ~, log [(moved *world w) ~], orders ~, ready ~)
 ++  snapshot
   ^-  save
   [now.bowl era.hub next.hub w.hub old.hub orders.hub hall.hub log.hub records.hub]
 ::  +rewind: that night again. where we were is kept too
 ++  rewind
   |=  at=@da
-  ^-  (quip card state-3)
+  ^-  (quip card state-4)
   =/  l  (skim saves.hub |=(s=save =(at at.s)))
   ?~  l  `state
   =/  s  i.l
@@ -725,7 +821,7 @@
 ::  +rule: in the news, for everyone: what the host did to the game
 ++  rule
   |=  [what=@tas by=ship n=@ud]
-  ^-  state-3
+  ^-  state-4
   ?~  w.hub  state
   state(w.hub `u.w.hub(news [[day.u.w.hub what our.bowl by n] news.u.w.hub]))
 ::  +carry: what the host did on a world's last day is told in the next one
@@ -736,10 +832,11 @@
 ::  +throw-out: their land is free again, and they can't come back until we say so
 ++  throw-out
   |=  p=ship
-  ^-  (quip card state-3)
+  ^-  (quip card state-4)
   ?:  =(our.bowl p)  `state
   =.  barred.hub  (~(put in barred.hub) p)
   =.  guests.hub  (~(del in guests.hub) p)
+  =.  keen.hub  (~(del in keen.hub) p)
   =.  ads  (~(del by ads) p)
   =.  state  (rule %out p 0)
   =/  was  (need w.hub)
@@ -757,7 +854,7 @@
 ::  +end-day: everyone's orders at once. a world that's won, or has had its days, stands for one
 ::    more and then gives way to another
 ++  end-day
-  ^-  state-3
+  ^-  state-4
   =/  w  (need w.hub)
   =.  saves.hub  (scag 14 `(list save)`[snapshot saves.hub])
   ::  whoever isn't here has left word, maybe. it doesn't count as being here
@@ -770,7 +867,9 @@
     ?:  |(=(%none how) (~(has by orders.hub) p) (~(has in ready.hub) p))  ~
     `[p (~(auto go:rules w) p ?:(=(%defend how) %defend %grow))]
   =/  new  |(?=(^ won.w) &(!=(~ ps.w) (gte day.w len.w)))
-  =/  next=world  ?:(|(new =(~ ps.w)) w (~(tick go:rules w) (~(uni by orders.hub) left)))
+  ::  a world waits for its first player
+  =/  empty  (levy ~(tap by ps.w) |=([p=ship *] (rival:rules p)))
+  =/  next=world  ?:(|(new empty) w (~(tick go:rules w) (~(uni by orders.hub) left)))
   =.  records.hub  (note w next)
   ::  saying you're done is being there, even with nothing to order
   =?  ps.next  !=(day.w day.next)
@@ -794,13 +893,9 @@
     :_  past.hub
     [i.hall.hub log.hub next(news ~, moves ~, pacts ~, offers ~, hold ~)]
   =.  records.hub  (finish next)
-  ::  whoever was still playing is in the new one from the start
-  =/  stay
-    %+  murn  all
-    |=  [p=ship x=player:rules]
-    ?:  (rival:rules p)  ~
-    ?.((gte (add 10 last.x) ?:(=(0 dead.x) day.next dead.x)) ~ `p)
-  state(hub hub(era +(era.hub), w `(carry next (open (sort stay az:rules))), old ~, log ~))
+  ::  only whoever asked to be is in the new one
+  =/  stay  (skim (sort ~(tap in keen.hub) az:rules) allowed)
+  state(hub hub(era +(era.hub), w `(carry next (open stay)), old ~, log ~, keen ~))
 ++  moved
   |=  [was=world now=world]
   ^-  change
@@ -840,7 +935,7 @@
         [%salvor (did %wreck |)]
         [%spark (did %flare |)]
         [%zero ?:(&(=(0 k.x) !=(0 k.u.y)) 1 0)]
-        [%unbroken ?:(&(=(0 dead.x) =(hull:rules hull.x) (lth hull.u.y hull:rules)) 1 0)]
+        [%unbroken ?:(&(=(0 dead.x) =(siege.cfg.now hull.x) (lth hull.u.y siege.cfg.now)) 1 0)]
         [%expanse ?:(&((gte (lent (mine:b p)) 40) (lth (lent (mine:a p)) 40)) 1 0)]
         [%patron ?:(&((gte (lent (under:b p)) 3) (lth (lent (under:a p)) 3)) 1 0)]
         [%steady ?:(&(gave =(0 (mod streak.r 7))) 1 0)]
@@ -879,7 +974,7 @@
 ::
 ++  take-ask
   |=  =ask
-  ^-  (quip card state-3)
+  ^-  (quip card state-4)
   ?:  ?=(?(%list %unlist) -.ask)
     ?>  =(main our.bowl)
     ?>  (lte (met 3 src.bowl) 4)
@@ -902,8 +997,13 @@
     [(weld cards (show src.bowl)) state]
   ::
       %join
+    ::  this one is over: they'd like to be in the next, or not after all
+    ?:  !=(~ won.w)
+      =/  had  (~(has in keen.hub) src.bowl)
+      ?>  |(had (lth ~(wyt in keen.hub) 150))
+      =.  keen.hub  ?:(had (~(del in keen.hub) src.bowl) (~(put in keen.hub) src.bowl))
+      [(weld cards tell-all) state]
     ?<  (~(has by ps.w) src.bowl)
-    ?>  =(~ won.w)
     ?>  (lth ~(wyt by ps.w) 150)
     =/  new  (~(join go:rules w) src.bowl)
     =.  log.hub  [(moved w new) log.hub]
@@ -934,7 +1034,7 @@
 ::
 ++  handle
   |=  [eyre-id=@ta req=inbound-request:eyre]
-  ^-  (quip card state-3)
+  ^-  (quip card state-4)
   =/  give
     |=  p=simple-payload:http
     (give-simple-payload:app:server eyre-id (~(send etag bowl req) p))
@@ -1023,10 +1123,11 @@
     [(weld cards (give ok)) state]
   ::
       ?(%host %stop %turn %guest)
-    ::  ~nosfyl's is everybody's: no door and no name
+    ::  ~nosfyl's is everybody's: no door
     ?:  &(=(main our.bowl) !=(%host i.t.site))  [(give (fail 403 'not this one')) state]
     ?:  (gth (met 3 our.bowl) 4)  [(give (fail 403 'planets, stars and galaxies only')) state]
     ?:  &(=(~ w.hub) !=(%host i.t.site))  [(give (fail 400 'no game here')) state]
+    ?:  &(=(%host i.t.site) =(~ w.hub) =('' (str 'name')))  [(give (fail 400 'it needs a name')) state]
     =^  cards  state
       ?-    i.t.site
           %stop  =^(a state unlist =^(b state stop [(weld a b) state]))
@@ -1045,32 +1146,25 @@
         ::  a day is five minutes at least and one of ours at most
         =/  day  (num 'every')
         =/  every=@dr  ?:(=(0 day) every.hub (max ~m5 (min ~d1 (mul ~s1 day))))
+        =?  every  =(0 every)  ~d1
         =/  days  (num 'len')
         =/  len  ?:(=(0 days) len.hub (max least-days (min most-days days)))
         =?  len  =(0 len)  usual
-        ::  from and to, in one number
-        =/  pair  |=([a=@ud b=@ud] (add (mul 1.000.000 a) b))
-        =?  state  !=(len len.hub)  (rule %span our.bowl (pair len.hub len))
-        =.  len.hub  len
-        =?  state  !=(every every.hub)  (rule %pace our.bowl (pair (div every.hub ~s1) (div every ~s1)))
-        =/  open  |(=(main our.bowl) !=([~ %b |] (~(get by p.u.jon) 'open')))
+        =/  new  (de-cfg:js p.u.jon ?:(=(*cfg cfg.hub) usual:rules cfg.hub))
+        =/  name  (end [3 40] ?:((~(has by p.u.jon) 'name') (str 'name') name.hub))
+        =/  door  (~(get by p.u.jon) 'open')
+        =/  open  ?:(=(main our.bowl) & ?:(?=([~ %b *] door) p.u.door open.hub))
         =?  state  !=(open open.hub)  (rule %door our.bowl ?:(open 1 0))
         =?  hub  !=(main our.bowl)
           %=  hub
-            name    (end [3 40] (str 'name'))
-            chat    (end [3 200] (str 'chat'))
+            chat    ?.((~(has by p.u.jon) 'chat') chat.hub (end [3 200] (str 'chat')))
             open    open
             listed  ?.(open listed.hub (add *@da ~s1))
           ==
-        ?:  =(~ w.hub)
-          =.  every.hub  ?:(=(0 every) ~d1 every)
-          =.  state  start
-          =^(a state (add-game our.bowl) =^(b state announce [(weld a b) state]))
-        ::  a shorter day begins with this one, a longer one with the next
-        =?  next.hub  (lth every every.hub)  (min next.hub (add now.bowl every))
-        =.  every.hub  every
-        =^  a  state  catch-up
-        =^(b state announce [:(weld a tell-all b) state])
+        ?:  !=(~ w.hub)  (set-up name every len new)
+        =.  hub  hub(name name, every every, len len, cfg new)
+        =.  state  start
+        =^(a state (add-game our.bowl) =^(b state announce [(weld a b) state]))
       ==
     [(weld cards (give ok)) state]
   ::
@@ -1080,7 +1174,14 @@
     [(give ok) state(notify p.u.v)]
   ::
       %replay
-    =/  w  (begin:rules (num 'seed') ?:(=(0 (num 'len')) usual (num 'len')) ~)
+    =/  w  %-  begin:rules
+      :^  (num 'seed')  ?:(=(0 (num 'len')) usual (num 'len'))
+        =/  c  (~(get by p.u.jon) 'cfg')
+        ?.  ?=([~ %o *] c)  usual:rules
+        =/  e  (~(get by p.u.c) 'earn')
+        =/  new  (de-cfg:js p.u.c usual:rules)
+        new(earn ?.(?=([~ %n *] e) 0 (fall (rush p.u.e dem) 0)))
+      ~
     =/  ds  (~(gut by p.u.jon) 'days' ~)
     ?.  ?=([%a *] ds)  [(give (fail 400 'no days')) state]
     =/  ds  p.ds
@@ -1214,6 +1315,7 @@
       ?:  ?=(~ w.hub)  ~
       %-  pairs
       :~  ['name' s+name.hub]  ['every' (secs every.hub)]  ['len' (numb len.hub)]  ['open' b+open.hub]  ['chat' s+chat.hub]
+          ['cfg' (en-cfg:js cfg.hub)]
           ['guests' a+(turn (sort ~(tap in guests.hub) az:rules) |=(p=@p s+(scot %p p)))]
       ==
       ?~  view  ~
@@ -1227,6 +1329,7 @@
           ['in' (numb in.v)]
           ['stance' s+stance.v]
           ['paused' b+paused.v]
+          ['keen' a+(turn (sort ~(tap in keen.v) az:rules) |=(p=@p s+(scot %p p)))]
           ['hall' a+(turn hall.v en-champ:js)]
       ==
   ==

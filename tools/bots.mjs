@@ -21,10 +21,10 @@ export function play(S, p, kind, rnd) {
   // politics: the weak go under the strongest neighbour, more so when followers by nature. a leader near winning loses friends
   const lead = Object.keys(S.hold).map((x) => x.split(' ')); const boss = lead.find(([x]) => x !== p);
   if (P.to && (rnd() < .04 || boss && boss[0] === P.to && rnd() < (b.follow ? .15 : .4))) go({ a: 'back', to: null });
-  else if (!P.to && !G.under(S, p).length && S.day > 3 && rnd() < (b.follow ? .3 : .03) * (P.hull < C.hull ? 3 : 1)) { const c = foes.filter((x) => !S.P[x].to && dist(S.P[x].home, P.home) < 14 && !lead.some(([y]) => y === x)).sort((x, y) => str(y) + (KINDS_OF[y] === 'senator' ? 40 : 0) - str(x) - (KINDS_OF[x] === 'senator' ? 40 : 0))[0]; if (c && (b.follow || str(c) > me)) go({ a: 'back', to: c }); }
+  else if (!P.to && !G.under(S, p).length && S.day > 3 && rnd() < (b.follow ? .3 : .03) * (P.hull < S.cfg.siege ? 3 : 1)) { const c = foes.filter((x) => !S.P[x].to && dist(S.P[x].home, P.home) < 14 && !lead.some(([y]) => y === x)).sort((x, y) => str(y) + (KINDS_OF[y] === 'senator' ? 40 : 0) - str(x) - (KINDS_OF[x] === 'senator' ? 40 : 0))[0]; if (c && (b.follow || str(c) > me)) go({ a: 'back', to: c }); }
   const foeNear = (k, r) => { let n = 0; for (const x in S.fl) if (dist(x, k) <= r) for (const f in S.fl[x]) if (!G.friends(S, f, p)) n += S.fl[x][f]; for (const x in S.comets) if (dist(x, k) <= r) n += S.comets[x] >> 1; return n; };
   const guard = Math.max(10, Math.floor(foeNear(P.home, 5) * b.guard + S.day * b.guard)), home = S.fl[P.home]?.[p] || 0;
-  if ((P.hull < C.hull || home < guard) && Q.e > 12) { go({ a: 'muster', k: P.home, n: Math.max(4, guard - home) }); if (P.hull < C.hull) { go({ a: 'muster', k: P.home, n: 99 }); for (const x in S.fl) if (x !== P.home && S.fl[x][p] && dist(x, P.home) <= C.reach) go({ a: 'send', k: x, to: P.home, n: S.fl[x][p] }); } }
+  if ((P.hull < S.cfg.siege || home < guard) && Q.e > 12) { go({ a: 'muster', k: P.home, n: Math.max(4, guard - home) }); if (P.hull < S.cfg.siege) { go({ a: 'muster', k: P.home, n: 99 }); for (const x in S.fl) if (x !== P.home && S.fl[x][p] && dist(x, P.home) <= C.reach) go({ a: 'send', k: x, to: P.home, n: S.fl[x][p] }); } }
   // war
   const targets = []; const stacks = Object.keys(S.fl).filter((k) => S.fl[k][p]);
   for (const k of stacks) { const spare = S.fl[k][p] - (k === P.home ? guard : 0); if (spare < 6) continue;
@@ -32,12 +32,12 @@ export function play(S, p, kind, rnd) {
       if (S.comets[t]) { if (spare > S.comets[t] * 1.4 + 2) targets.push([12, k, t, Math.ceil(S.comets[t] * 1.5 + 3)]); continue; }
       if (!h.o || G.friends(S, h.o, p) || S.P[h.o].shield > S.day) continue; const threat = boss && h.o === boss[0]; if (!b.war && !threat) continue;
       let def = C.wall(h.hub, h.l) * (S.P[h.o].vanes.includes('eyre') ? 1.5 : 1); for (const f in S.fl[t] || {}) if (!G.friends(S, f, p)) def += S.fl[t][f]; if (spare < def * 1.3 + 2) continue;
-      const worth = (h.hub === 'home' ? 14 + 8 * (C.hull - S.P[h.o].hull) : h.hub ? 10 : val(S, t, b)) * (b.war + (threat ? 2 : 0)) - def / 12 + (threat && h.hub === 'home' ? 12 : 0); if (worth > 2) targets.push([worth, k, t, h.hub ? spare : Math.ceil(def * 1.4 + 3)]); } }
+      const worth = (h.hub === 'home' ? 14 + 8 * (S.cfg.siege - S.P[h.o].hull) : h.hub ? 10 : val(S, t, b)) * (b.war + (threat ? 2 : 0)) - def / 12 + (threat && h.hub === 'home' ? 12 : 0); if (worth > 2) targets.push([worth, k, t, h.hub ? spare : Math.ceil(def * 1.4 + 3)]); } }
   targets.sort((x, y) => y[0] - x[0]); const used = new Set();
   // a campaign: one goal, one army, straight at their home
   const big0 = stacks.filter((k) => S.fl[k][p] - (k === P.home ? guard : 0) > 0).sort((x, y) => S.fl[y][p] - S.fl[x][p])[0];
-  if ((b.war > 1 || boss && !G.friends(S, boss[0], p)) && big0 && S.day > 8) {
-    const cand = foes.filter((x) => S.P[x].shield <= S.day), cost = (x) => dist(S.P[x].home, big0) * 6 + (S.fl[S.P[x].home]?.[x] || 0) + C.wall('home', S.hex[S.P[x].home].l) - (C.hull - S.P[x].hull) * 40 - (boss && boss[0] === x ? 80 : 0), goal = cand.sort((x, y) => cost(x) - cost(y) || (x < y ? -1 : 1))[0];
+  if ((b.war > 1 || boss && !G.friends(S, boss[0], p)) && big0 && S.day > S.len * .27) {
+    const cand = foes.filter((x) => S.P[x].shield <= S.day), cost = (x) => dist(S.P[x].home, big0) * 6 + (S.fl[S.P[x].home]?.[x] || 0) + C.wall('home', S.hex[S.P[x].home].l) - (S.cfg.siege - S.P[x].hull) * 40 - (boss && boss[0] === x ? 80 : 0), goal = cand.sort((x, y) => cost(x) - cost(y) || (x < y ? -1 : 1))[0];
     if (goal) { const g = S.P[goal].home, D = (k) => { const h = S.hex[k]; let d = h.o && !G.friends(S, h.o, p) ? C.wall(h.hub, h.l) * (S.P[h.o].vanes.includes('eyre') ? 1.5 : 1) : 0; for (const f in S.fl[k] || {}) if (!G.friends(S, f, p)) d += S.fl[k][f]; return d; }, reach = C.reach + (P.vanes.includes('ames') ? 1 : 0), spare = S.fl[big0][p] - (big0 === P.home ? guard : 0), need = D(g) * 1.35 + 20;
       if (big0 !== g && spare >= need) { const t = dist(big0, g) <= reach ? g : Object.keys(S.hex).filter((k) => S.hex[k].t !== 'dark' && !S.comets[k] && dist(k, big0) <= reach && (!S.hex[k].o || G.friends(S, S.hex[k].o, p) || S.P[S.hex[k].o].shield <= S.day) && D(k) * 1.3 + 2 < spare / 3).sort((x, y) => dist(x, g) - dist(y, g) || (x < y ? -1 : 1))[0]; if (t && (t === g || dist(t, g) < dist(big0, g)) && go({ a: 'send', k: big0, to: t, n: spare })) used.add(t); }
       else if (big0 === g) used.add(g); // hold on, the siege goes on by staying

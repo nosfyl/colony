@@ -7,18 +7,26 @@
 /-  *colony
 |%
 ::  goes up whenever the same orders would play out differently
-++  version  2
+++  version  3
 ++  start    420
-++  hull     3
 ++  safe     3
 ++  cycles   5
 ++  bank     10
 ++  reach    3
 ++  hold-for  3
-++  per-hex  34
 ++  min-r    7
 ++  apart    5
 ++  most-orders  24
+::  what a host who sets nothing gets. engine.js says what each is
+++  usual
+  ^-  cfg
+  [34 4 & 160 10 2 4 (silt `(list @tas)`~[%freeze %network %senate]) 0]
+::  and what every world went by until 0.2.2
+++  before
+  ^-  cfg
+  [34 4 | 100 5 3 3 (silt `(list @tas)`~[%freeze %network %senate]) 100]
+::  a short game earns faster, so that it gets as far
+++  earning  |=(len=@ud (min 200 (max 100 (div 3.000 len))))
 ::  colonies the host plays, so a small world isn't an empty one. they can't win, and make
 ::  way as people come. the names belong to nobody
 ++  rivals
@@ -26,7 +34,7 @@
   (turn (gulf 1 6) |=(i=@ud `@p`(add (bex 126) (mul i 1.234.567))))
 ++  names   `(list @t)`~['Vesper' 'Cinder' 'Quill' 'Halcyon' 'Moth' 'Ansible']
 ::  +ruled: news of what the host did to the game, not of the game itself
-++  ruled  |=(what=@tas ?=(?(%pace %span %door %pause %resume %back %out %let %hurry %swap) what))
+++  ruled  |=(what=@tas ?=(?(%pace %span %door %pause %resume %back %out %let %hurry %swap %terms) what))
 ++  rival   |=(p=ship (lien rivals |=(x=ship =(x p))))
 ++  worth   |=(t=@tas ?+(t 0 %galaxy 8, %vein 3, %array 3, %ridge 2, %plain 1))
 ++  yield
@@ -48,7 +56,8 @@
 ++  wall        |=([hub=@tas l=@ud] ?+(hub 1 %home (mul 12 l), %moon (mul 10 l)))
 ++  muster-max  |=(l=@ud (add 8 (mul 6 l)))
 ++  share       |=(n=@ud (add 2 (div 140 n)))                  ::  percent of the land that wins
-++  seats       |=(n=@ud (max 3 (div (add 99 (mul 34 n)) 100)))  ::  votes that win
+++  seats                                                 ::  votes that win
+  |=([q=@ud n=@ud] (max q (sub (add q (div (add 99 (mul 34 n)) 100)) 3)))
 ++  vanes
   ^-  (list [k=@ud a=@tas b=@tas])
   ~[[350 %behn %ames] [280 %clay %gall] [210 %eyre %dill] [140 %iris %jael] [70 %khan %lick]]
@@ -88,11 +97,12 @@
 ++  total  |=(f=fleet (~(rep by f) |=([[p=ship n=@ud] a=@ud] (add n a))))
 ::
 ++  begin
-  |=  [seed=@ud len=@ud who=(list ship)]
+  |=  [seed=@ud len=@ud =cfg who=(list ship)]
   ^-  world
   =|  w=world
   =:  seed.w  seed
       len.w   len
+      cfg.w   cfg(earn ?:(=(0 earn.cfg) (earning len) earn.cfg))
     ==
   =.  r.w  min-r
   =/  d  0
@@ -187,7 +197,7 @@
     ==
   ++  fill
     ^-  world
-    =/  rs  (scag 4 rivals)
+    =/  rs  (scag rivals.cfg.w rivals)
     |-  ^-  world
     ?~  rs  w
     =?  w  &((lth (lent live) 6) !(~(has by ps.w) i.rs))  (join i.rs)
@@ -204,7 +214,7 @@
       ?~(rs w (withdraw i.rs))
     =.  w
       |-  ^-  world
-      ?:  (gte +((mul 3 (mul r.w +(r.w)))) (mul per-hex +((lent live))))  w
+      ?:  (gte +((mul 3 (mul r.w +(r.w)))) (mul size.cfg.w +((lent live))))  w
       =.  r.w  +(r.w)
       $(w (ring r.w))
     =/  homes=(list spot)  (turn live |=(x=ship home:(pl x)))
@@ -237,7 +247,7 @@
     =/  avg  ?~(l start (div (roll `(list ship)`l |=([x=ship a=@ud] (add a k:(pl x)))) (lent l)))
     =/  d  day.w
     =/  x=player
-      :*  best  (add 100 (mul 35 d))  ?:(=(0 d) start (min start (add avg 5)))  0  cycles  hull  0
+      :*  best  (add purse.cfg.w (mul 35 d))  ?:(=(0 d) start (min start (add avg 5)))  0  first.cfg.w  siege.cfg.w  0
           d  (add d safe)  ~  ~  d  0
       ==
     =.  w  (put p x)
@@ -269,7 +279,7 @@
     =|  [e=@ud d=@ud]
     |-  ^-  [e=@ud d=@ud]
     ?~  m
-      :-  ?:((has p %clay) (add e (div e 5)) e)
+      :-  (div (mul earn.cfg.w ?:((has p %clay) (add e (div e 5)) e)) 100)
       ?:((has p %gall) (add d (div d 5)) d)
     =/  [k=spot h=hex]  i.m
     ?:  =(%home hub.h)  $(m t.m, e :(add e 10 (mul 6 l.h)), d :(add d 4 (mul 4 l.h)))
@@ -688,6 +698,15 @@
     ?.  (lien all |=(x=spot &((lte (dist x k) 3) !=(~ o:(~(got by hex.w) x)))))
       $(i +(i))
     w(sites (~(put by sites.w) k [?:(=(0 (dice day.w 903 2)) %flare %wreck) (add day.w 3)]))
+  ::  +full: a meek rival stops at what the players have on average
+  ++  full
+    |=  p=ship
+    ^-  ?
+    ?.  &(meek.cfg.w (rival p))  |
+    =/  l=(list ship)  people
+    ?~  l  |
+    =/  sum  (roll `(list ship)`l |=([x=ship a=@ud] (add a (lent (mine x)))))
+    (gte (lent (mine p)) (max 7 (div sum (lent l))))
   ::  +think: how a rival plays. simple, and the same on the page, where it's also the advice a
   ::  new player gets (`calm`: no attacks)
   ++  think
@@ -714,9 +733,9 @@
       |=  [[k=spot f=fleet] a=@ud]
       ?:  (gth (dist k home.me) 4)  a
       (add a (total (malt (skip ~(tap by f) |=([x=ship *] (friends x p))))))
-    =/  danger  |((lth hull.me hull) (gth foes (~(gut by (at home.me)) p 0)))
+    =/  danger  |((lth hull.me siege.cfg.w) (gth foes (~(gut by (at home.me)) p 0)))
     =?  st  danger  (may st [%muster home.me 99])
-    =?  st  &(!calm !danger |(=(1 mood) =(0 (dice d (add 700 i) 3))))
+    =?  st  &(!calm !danger !(full p) |(=(1 mood) =(0 (dice d (add 700 i) 3))))
       =/  mine
         %+  sort
           %+  murn  ~(tap by fl.w)
@@ -776,7 +795,7 @@
       ?:(=(0 w.top) ~ (try st [%moon k.top]))
     ?^  b  $(n +(n), st u.b)
     =/  c
-      ?.  (lth (lent m) (add 12 (mul 2 d)))  ~
+      ?.  &((lth (lent m) (add 12 (mul 2 d))) !(full:tg p))  ~
       =/  all=(list spot)  (zing (turn m near))
       =/  edge=(list spot)  (sort ~(tap in (silt all)) lth)
       =/  top
@@ -896,10 +915,11 @@
       ?~  ps  out
       =*  p  i.ps
       ::  a siege breaks the cold
-      =?  out  &(=(0 k:(pl p)) =(hull hull:(pl p)))  [[p %freeze] out]
+      =?  out  &(=(0 k:(pl p)) =(siege.cfg.w hull:(pl p)))  [[p %freeze] out]
       =?  out  (gte (mul 100 (network p)) (mul all (share n)))  [[p %network] out]
-      =?  out  &((gth nf 3) (gte (senate p) (seats nf)))  [[p %senate] out]
+      =?  out  &((gth nf quorum.cfg.w) (gte (senate p) (seats quorum.cfg.w nf)))  [[p %senate] out]
       $(ps t.ps)
+    =.  now  (skim now |=([ship how=@tas] (~(has in ways.cfg.w) how)))
     =.  hold.w  (malt (turn now |=(x=[who=ship how=@tas] [x +((~(gut by hold.w) x 0))])))
     =/  won
       %+  sort
@@ -988,7 +1008,7 @@
         x(prog (sub prog.x (div (add 29 (mul sum len.w)) 30)))
       $(sum c, k.x (dec k.x))
     =.  cyc.x  (min bank :(add cyc.x cycles ?:((has p %behn) 1 0)))
-    =?  x  &((lth hull.x hull) (gte (sub day.w hit.x) ?:((has p %lick) 1 3)))
+    =?  x  &((lth hull.x siege.cfg.w) (gte (sub day.w hit.x) ?:((has p %lick) 1 3)))
       x(hull +(hull.x), hit day.w)
     (put p x)
   --
