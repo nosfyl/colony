@@ -1055,6 +1055,7 @@
     ?~  path  [(give not-found:gen:server) state]
     [(give (file path)) state]
   =/  site=(list @t)  ?.(?=([%apps %colony *] site.rl) ~ t.t.site.rl)
+  =?  site  ?=([%$ ~] site)  ~  ::  /apps/colony/ is the front page too (Glurff asks for it)
   ?.  authenticated.req
     ?:  ?=([%api *] site)  [(give (fail 403 'login required')) state]
     [(give (login-redirect:gen:server request.req)) state]
