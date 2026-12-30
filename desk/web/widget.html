@@ -4,13 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Colony</title>
-<link rel="stylesheet" href="/apps/vantage/widget.css">
 <style>
-  html { overflow: hidden; } body { padding: 10px 12px; cursor: pointer; } .t { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; } .t b { font-size: 19px; font-weight: 400; color: var(--acc); } .t span { color: var(--dim); } .s { display: flex; gap: 14px; margin-top: 5px; } .s b { font-weight: 400; } #m { margin-top: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text2); } #m.bad { color: var(--bad); } #m.todo { color: var(--warn); }
+  /* a card: a small page for Vantage and Starscape, the size the person drags it to. the --ss- names are Starscape's, and Vantage fills them in with its own colours */
+  :root { color-scheme: light dark; --ss-panel: #fff; --ss-ink: #1c2529; --ss-soft: #5f6d74; --ss-line: rgb(28 37 41 / .14); --ss-alert: #d9431a; --todo: #9a5200; }
+  @media (prefers-color-scheme: dark) { :root { --ss-panel: #151c20; --ss-ink: #e9eff1; --ss-soft: #94a3aa; --ss-line: rgb(233 239 241 / .15); --ss-alert: #ff8159; --todo: #ffb86c; } }
+  * { box-sizing: border-box; } html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--ss-panel); color: var(--ss-ink); font: 13px/1.35 var(--ss-sans, Inter, system-ui, sans-serif); cursor: pointer; }
+  .t { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 10px; } .t b { font-size: 24px; line-height: 1.15; font-weight: 500; color: var(--vantage-acc, var(--ss-ink)); font-variant-numeric: tabular-nums; } .t span, .s, #r { color: var(--ss-soft); }
+  .s { display: flex; flex-wrap: wrap; gap: 0 12px; } .s b { font-weight: 500; color: var(--ss-ink); }
+  #m { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex: none; } #m.bad { color: var(--ss-alert); } #m.todo { color: var(--vantage-warn, var(--todo)); }
+  #r { display: none; flex: 1; min-height: 0; margin: 2px 0 0; padding: 0; list-style: none; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--ss-line) transparent; } #r li { display: flex; gap: 8px; padding: 4px 0; border-top: 1px solid var(--ss-line); } #r span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #r .me { color: var(--ss-ink); }
+  @media (max-height: 100px) { body { padding: 10px 14px; gap: 2px; } .s { display: none; } #m { -webkit-line-clamp: 1; } .t b { font-size: 20px; } }
+  @media (min-width: 264px) and (min-height: 172px) { #r { display: block; } }
 </style>
 </head>
-<body><div class="t"><b id="l">–</b><span id="d"></span></div><div class="s" id="s"></div><div id="m"></div>
-<script src="/apps/vantage/widget.js"></script>
+<body><div class="t"><b id="l">–</b><span id="d"></span></div><div class="s" id="s"></div><div id="m"></div><ol id="r"></ol>
 <script type="module">
   import * as G from '/apps/colony/engine.js'; import { left, ranks, short } from '/apps/colony/common.js';
   const $ = (i) => document.getElementById(i), say = (t, c = '') => { $('m').textContent = t; $('m').className = c; }; let end = 0;
@@ -19,11 +27,13 @@
     if (document.hidden) return; let j; try { const r = await fetch('/apps/colony/api/state'); if (!r.ok) throw 0; j = await r.json(); } catch { return say('No answer'); }
     const S = j.world, me = j.ship, P = S?.P[me]; if (!S) return say('Waiting for ' + j.host); end = Date.now() + j.left * 1000; tick(); $('d').textContent = `Day ${S.day}/${S.len}`;
     $('s').replaceChildren(...(P && !P.dead ? [[P.k + 'K', 'kelvin'], [G.mine(S, me).length, 'land'], ['#' + (ranks(S).findIndex((x) => x.p === me) + 1), '']] : []).map(([a, b]) => { const e = document.createElement('span'), n = document.createElement('b'); n.textContent = a; e.append(n, b ? ' ' + b : ''); return e; }));
+    $('r').replaceChildren(...ranks(S).slice(0, 12).map((x, i) => { const li = document.createElement('li'), n = document.createElement('span'); n.textContent = `${i + 1}  ${short(x.p)}`; if (x.p === me) li.className = 'me'; li.append(n, x.P.dead ? '–' : String(x.n)); return li; }));
     if (S.won) return say(short(S.won[0]) + ' won'); if (!P) return say(j.can ? 'Found a colony' : 'Watching', j.can ? 'todo' : ''); if (P.dead) return j.mine.length ? say('The comets have your vote') : say('Send the comets', 'todo');
     const siege = S.news.findLast?.((n) => n[1] === 'siege' && n[2] === me && n[0] === S.day); let near = 0; const ready = j.games.find((g) => g.host === j.host)?.ready || []; for (const k in S.fl) if (G.dist(k, P.home) <= 4) for (const f in S.fl[k]) if (!G.friends(S, f, me)) near += S.fl[k][f];
     if (siege) say(`Under siege by ${short(siege[3])}`, 'bad'); else if (near > (S.fl[P.home]?.[me] || 0)) say(`${near} ships near your home`, 'bad'); else if (!j.mine.length) say('No orders yet', 'todo'); else if (ready.length && !ready.includes(me) && ready.length === G.people(S).length - 1) say('Waiting for you', 'todo'); else say(`${j.mine.length} order${j.mine.length > 1 ? 's' : ''} given`);
   }
-  document.body.onclick = () => vantage.open('/apps/colony'); run(); setInterval(run, 60000); setInterval(tick, 1000); document.addEventListener('visibilitychange', run); vantage.on('refresh', run);
+  if (window.frameElement?.matches('.wfr:not(.wcard)')) document.body.onclick = () => parent.postMessage({ vantage: 'open', path: '/apps/colony' }, location.origin); // a Vantage from before cards
+  run(); setInterval(run, 60000); setInterval(tick, 1000); document.addEventListener('visibilitychange', run);
 </script>
 </body>
 </html>
